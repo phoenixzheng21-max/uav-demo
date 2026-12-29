@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D UAV Path Planning — Simultaneous 3-Algorithm Aerospace Visualizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       DUAL VISUAL THEMES (RADAR AIRSPACE [DARK] & TOPO BLUEPRINT [LIGHT])
+       Distinct aerospace visual language — zero Matplotlib slide look!
+       ===================================================================== */
+    :root {
+      --bg-page: #060D1A;
+      --bg-header: rgba(9, 18, 34, 0.90);
+      --surface: #0C1628;
+      --surface-soft: #111F38;
+      --border: #1E3252;
+      --ink: #F1F5F9;
+      --muted: #94A3B8;
+      --pso: #38BDF8;
+      --ga: #FB923C;
+      --hc: #CBD5E1;
+      --green: #34D399;
+      --amber: #FBBF24;
+      --red: #F87171;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    body.theme-blueprint {
+      --bg-page: #F2F5F9;
+      --bg-header: rgba(255, 255, 255, 0.92);
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
+      --border: #D9E2EC;
+      --ink: #0F172A;
+      --muted: #64748B;
+      --pso: #0284C7;
+      --ga: #EA580C;
+      --hc: #475569;
+      --green: #10B981;
+      --amber: #D97706;
+      --red: #DC2626;
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .font-mono-num {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-header {
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .soft-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .arena-canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .overlay-canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 248px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    .strip-wrap {
+      position: relative;
+      width: 100%;
+      height: 248px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Pill / Segment Controls */
+    .seg-group {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      color: var(--muted);
+      transition: all 0.16s ease;
+    }
+    .seg-btn:hover {
+      color: var(--ink);
+    }
+    .seg-btn.active {
+      background: #0284C7;
+      color: #FFFFFF;
+      box-shadow: 0 2px 10px rgba(2, 132, 199, 0.35);
+    }
+
+    .speed-pill {
+      color: var(--muted);
+      transition: all 0.14s ease;
+    }
+    .speed-pill.active {
+      background: #0284C7;
+      color: #FFFFFF;
+    }
+
+    .seed-triad {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .seed-triad:hover,
+    .seed-triad.pinned {
+      transform: translateY(-2px);
+      border-color: #38BDF8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.32);
+    }
+
+    .nfe-range {
+      accent-color: #38BDF8;
+    }
+
+    .text-muted {
+      color: var(--muted);
+    }
+
+    .table-head {
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .table-row {
+      border-bottom: 1px solid var(--border);
+    }
+    .table-row:last-child {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- TOP AEROSPACE COMMAND HEADER -->
+  <header class="app-header sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <!-- Minimal Quadcopter SVG Emblem -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="6" y1="6" x2="18" y2="18" />
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <circle cx="5.5" cy="5.5" r="2.5" />
+            <circle cx="18.5" cy="5.5" r="2.5" />
+            <circle cx="5.5" cy="18.5" r="2.5" />
+            <circle cx="18.5" cy="18.5" r="2.5" />
+            <circle cx="12" cy="12" r="2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight">
+              2D UAV Path Planning &mdash; Live 3-Algorithm Visualizer
+            </h1>
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">
+              NKUST &bull; 6,000 NFE Fair Test
+            </span>
+          </div>
+          <p class="text-[11px] text-muted">
+            Hill Climbing vs. Genetic Algorithm vs. Local-best PSO &bull; 100&times;100 map, 5 NFZs, 2-unit gap
+          </p>
+        </div>
+      </div>
+
+      <!-- Controls: Dataset + Layout Mode + Visual Style -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 3 Exact V11 Datasets -->
+        <div class="seg-group inline-flex p-1 rounded-xl gap-1" role="group" aria-label="Test Set">
+          <button id="btnMode1" class="seg-btn px-2.5 py-1.5 rounded-lg text-xs font-bold">
+            1 Run <span class="hidden sm:inline opacity-75">(103)</span>
+          </button>
+          <button id="btnMode30" class="seg-btn active px-2.5 py-1.5 rounded-lg text-xs font-bold">
+            30 Runs <span class="hidden sm:inline opacity-75">(200&ndash;229)</span>
+          </button>
+          <button id="btnMode100" class="seg-btn px-2.5 py-1.5 rounded-lg text-xs font-bold">
+            100 Runs <span class="hidden sm:inline opacity-75">(200&ndash;299)</span>
+          </button>
+        </div>
+
+        <!-- View Layout: Side-by-Side 3 vs Overlay 1 -->
+        <div class="seg-group inline-flex p-1 rounded-xl gap-1" role="group" aria-label="View Mode">
+          <button id="btnLayout3" class="seg-btn active px-2.5 py-1.5 rounded-lg text-xs font-bold">
+            3 Side-by-Side
+          </button>
+          <button id="btnLayout1" class="seg-btn px-2.5 py-1.5 rounded-lg text-xs font-bold">
+            Overlay 3-in-1
+          </button>
+        </div>
+
+        <!-- Visual Theme Switch (Radar Dark vs Topo Blueprint Light) -->
+        <button id="btnTheme" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition" title="Switch visual look between Radar Airspace and Light Topo Blueprint">
+          &#9728; Blueprint
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- COMPACT PLAYBACK & SEED CONTROL BAR -->
+    <section class="panel px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnRun" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md shadow-sky-600/25 active:translate-y-px transition">
+          &#9654; Run Live
+        </button>
+        <button id="btnPlayPause" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition">
+          &#9208; Pause
+        </button>
+        <button id="btnReplay" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition">
+          &#8635; Replay
+        </button>
+
+        <!-- Single Seed Controls (shown in 1-Run mode) -->
+        <div id="singleSeedBox" class="hidden soft-box flex items-center gap-1.5 px-2.5 py-1">
+          <label for="seedInput" class="text-[11px] font-bold text-muted">Seed</label>
+          <input id="seedInput" type="number" value="103" min="0" max="99999"
+            class="w-16 bg-transparent text-xs font-extrabold font-mono-num border border-sky-500/40 rounded-md px-1.5 py-0.5 focus:outline-none focus:border-sky-400" />
+          <button id="btnSeed103" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-sky-500/15 text-sky-400 hover:bg-sky-500/25">103</button>
+          <button id="btnSeed200" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-sky-500/15 text-sky-400 hover:bg-sky-500/25">200</button>
+        </div>
+      </div>
+
+      <!-- Synchronized NFE Scrubber -->
+      <div class="flex items-center gap-2.5 flex-1 min-w-[230px] max-w-md">
+        <span class="text-[11px] font-bold text-muted whitespace-nowrap">NFE</span>
+        <input id="nfeScrubber" type="range" min="0" max="99" value="99" class="nfe-range w-full cursor-pointer" />
+        <span id="nfeBadge" class="soft-box px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap text-sky-400">
+          6,000 / 6,000
+        </span>
+      </div>
+
+      <!-- Playback Speed + Live Status -->
+      <div class="flex items-center gap-2.5">
+        <div class="seg-group inline-flex p-0.5 rounded-lg text-[11px]">
+          <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="0.25">0.25&times;</button>
+          <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="0.5">0.5&times;</button>
+          <button class="speed-pill active px-2 py-1 rounded-md font-bold" data-spd="1">1&times;</button>
+          <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="2">2&times;</button>
+        </div>
+
+        <span id="statusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold tabular">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          Ready
+        </span>
+      </div>
+    </section>
+
+    <!-- SECTION 1A: SIMULTANEOUS 3-ALGORITHM RADAR AIRSPACE GRID (DEFAULT) -->
+    <section id="sideBySideSection" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+      <!-- PANEL 1: HILL CLIMBING -->
+      <article class="panel p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative w-11 h-11 shrink-0">
+              <svg class="w-11 h-11 -rotate-90" viewBox="0 0 44 44">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4.2" />
+                <circle id="ringHC" cx="22" cy="22" r="18" fill="none" stroke="#94A3B8" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+              </svg>
+              <span id="ringTxtHC" class="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold font-mono-num">--%</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h2 class="text-sm font-extrabold truncate">Hill Climbing</h2>
+                <span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-slate-500/20 text-slate-300 border border-slate-500/30">Local</span>
+              </div>
+              <p class="text-[10.5px] text-muted truncate">1 route + 5,999 steps &bull; &sigma;=2.5</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span id="lblCostHC" class="block text-[9.5px] uppercase font-bold text-muted">Median</span>
+            <span id="valCostHC" class="text-xs font-extrabold font-mono-num">--</span>
+          </div>
+        </div>
+
+        <div class="arena-canvas-wrap" id="wrapHC">
+          <canvas id="canvasHC"></canvas>
+          <div id="pillHC" class="hidden absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 text-white border border-slate-700 text-[10.5px] font-mono-num font-bold backdrop-blur pointer-events-none"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-0.5 text-[11px] tabular">
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">No Collision</span>
+            <strong id="statCfHC" class="font-mono-num">--</strong>
+          </div>
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">2-Unit Gap</span>
+            <strong id="statGapHC" class="font-mono-num text-emerald-400">--</strong>
+          </div>
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">Safe Length</span>
+            <strong id="statLenHC" class="font-mono-num">--</strong>
+          </div>
+        </div>
+      </article>
+
+      <!-- PANEL 2: GENETIC ALGORITHM -->
+      <article class="panel p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative w-11 h-11 shrink-0">
+              <svg class="w-11 h-11 -rotate-90" viewBox="0 0 44 44">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4.2" />
+                <circle id="ringGA" cx="22" cy="22" r="18" fill="none" stroke="#FB923C" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+              </svg>
+              <span id="ringTxtGA" class="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold font-mono-num text-orange-400">--%</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h2 class="text-sm font-extrabold truncate">Genetic Algorithm</h2>
+                <span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-orange-500/20 text-orange-400 border border-orange-500/30">Evolution</span>
+              </div>
+              <p class="text-[10.5px] text-muted truncate">60 routes &times; 99 &bull; k=3 &bull; &alpha;-blend</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span id="lblCostGA" class="block text-[9.5px] uppercase font-bold text-muted">Median</span>
+            <span id="valCostGA" class="text-xs font-extrabold font-mono-num text-orange-400">--</span>
+          </div>
+        </div>
+
+        <div class="arena-canvas-wrap" id="wrapGA">
+          <canvas id="canvasGA"></canvas>
+          <div id="pillGA" class="hidden absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 text-white border border-orange-500/40 text-[10.5px] font-mono-num font-bold backdrop-blur pointer-events-none"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-0.5 text-[11px] tabular">
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">No Collision</span>
+            <strong id="statCfGA" class="font-mono-num">--</strong>
+          </div>
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">2-Unit Gap</span>
+            <strong id="statGapGA" class="font-mono-num text-emerald-400">--</strong>
+          </div>
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">Safe Length</span>
+            <strong id="statLenGA" class="font-mono-num">--</strong>
+          </div>
+        </div>
+      </article>
+
+      <!-- PANEL 3: LOCAL-BEST PSO -->
+      <article class="panel p-4 flex flex-col gap-3 ring-1 ring-sky-500/40">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative w-11 h-11 shrink-0">
+              <svg class="w-11 h-11 -rotate-90" viewBox="0 0 44 44">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4.2" />
+                <circle id="ringPSO" cx="22" cy="22" r="18" fill="none" stroke="#38BDF8" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+              </svg>
+              <span id="ringTxtPSO" class="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold font-mono-num text-sky-400">--%</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h2 class="text-sm font-extrabold truncate">Local-best PSO</h2>
+                <span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-sky-500/20 text-sky-400 border border-sky-500/30">Swarm</span>
+              </div>
+              <p class="text-[10.5px] text-muted truncate">60 particles &times; 99 &bull; 4 ring nb &bull; w: 0.9&rarr;0.4</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span id="lblCostPSO" class="block text-[9.5px] uppercase font-bold text-muted">Median</span>
+            <span id="valCostPSO" class="text-xs font-extrabold font-mono-num text-sky-400">--</span>
+          </div>
+        </div>
+
+        <div class="arena-canvas-wrap" id="wrapPSO">
+          <canvas id="canvasPSO"></canvas>
+          <div id="pillPSO" class="hidden absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 text-white border border-sky-500/50 text-[10.5px] font-mono-num font-bold backdrop-blur pointer-events-none"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-0.5 text-[11px] tabular">
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">No Collision</span>
+            <strong id="statCfPSO" class="font-mono-num text-sky-400">--</strong>
+          </div>
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">2-Unit Gap</span>
+            <strong id="statGapPSO" class="font-mono-num text-emerald-400">--</strong>
+          </div>
+          <div class="soft-box px-2.5 py-1.5">
+            <span class="block text-[9.5px] text-muted">Safe Length</span>
+            <strong id="statLenPSO" class="font-mono-num">--</strong>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- SECTION 1B: COMBINED 3-IN-1 OVERLAY AIRSPACE (TOGGLEABLE) -->
+    <section id="overlaySection" class="hidden panel p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="overlayTitle" class="text-sm sm:text-base font-extrabold">
+            Combined 3-Algorithm Airspace Overlay (Median / Active Routes)
+          </h2>
+          <p class="text-xs text-muted">
+            Direct spatial comparison of all three algorithms on the exact same 100&times;100 map with animated UAV gliders.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3.5 text-xs font-bold">
+          <span class="inline-flex items-center gap-1.5 text-sky-400"><span class="w-4 h-1 rounded-full bg-sky-400"></span>PSO (solid)</span>
+          <span class="inline-flex items-center gap-1.5 text-orange-400"><span class="w-4 h-0.5 border-t-2 border-dashed border-orange-400"></span>GA (dashed)</span>
+          <span class="inline-flex items-center gap-1.5 text-slate-400"><span class="w-4 h-0.5 border-t-2 border-dotted border-slate-400"></span>HC (dotted)</span>
+        </div>
+      </div>
+
+      <div class="overlay-canvas-wrap" id="wrapOverlay">
+        <canvas id="canvasOverlay"></canvas>
+      </div>
+    </section>
+
+    <!-- SHARED AIRSPACE LEGEND + SYNCHRONIZED PER-SEED TRIAD STRIP -->
+    <section class="panel p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
+          <span class="font-extrabold">Synchronized Seed Inspector:</span>
+          <span class="inline-flex items-center gap-1.5 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>2-unit gap OK</span>
+          <span class="inline-flex items-center gap-1.5 text-amber-400"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>No collision only</span>
+          <span class="inline-flex items-center gap-1.5 text-red-400"><span class="w-2.5 h-2.5 rounded-sm bg-red-400"></span>Collision</span>
+          <span class="text-[11px] text-muted hidden md:inline">&bull; Hover or click any seed below to isolate it on all 3 maps simultaneously (bars = HC | GA | PSO)</span>
+        </div>
+        <button id="btnClearPin" class="hidden px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-400 border border-sky-500/30 text-[11px] font-bold">
+          Clear Seed Pin
+        </button>
+      </div>
+
+      <div id="seedStrip" class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto py-0.5">
+        <!-- Populated live with synchronized 3-bar seed triads -->
+      </div>
+    </section>
+
+    <!-- SECTION 2: VISUAL ANALYTICS (SCRUBBABLE CONVERGENCE + MEDIAN VS AVERAGE PROOF) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Left: Convergence Curve -->
+      <div class="lg:col-span-6 panel p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold">Convergence Over 6,000 Checks (Log Scale)</h3>
+            <p id="convSubtitle" class="text-[11px] text-muted">Click or drag directly on chart to scrub all 3 maps</p>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] font-bold">
+            <span class="inline-flex items-center gap-1 text-slate-400"><span class="w-3 h-0.5 bg-slate-400"></span>HC</span>
+            <span class="inline-flex items-center gap-1 text-orange-400"><span class="w-3 h-0.5 bg-orange-400"></span>GA</span>
+            <span class="inline-flex items-center gap-1 text-sky-400"><span class="w-3 h-1 rounded-full bg-sky-400"></span>PSO</span>
+          </div>
+        </div>
+        <div class="chart-wrap" id="wrapChart">
+          <canvas id="canvasChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Right: Median vs Average Strip Plot -->
+      <div class="lg:col-span-6 panel p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold">Why Median Is Fairer Than Average</h3>
+            <p class="text-[11px] text-muted">Each dot = 1 run &bull; Crash penalties pull Average (&bigcirc;) far right of Median (&loz;)</p>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] font-bold">
+            <span class="inline-flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rotate-45 bg-sky-400 border border-white"></span>Median</span>
+            <span class="inline-flex items-center gap-1 text-rose-400"><span class="inline-block w-2.5 h-2.5 rounded-full border-2 border-rose-500"></span>Average</span>
+          </div>
+        </div>
+        <div class="strip-wrap" id="wrapStrip">
+          <canvas id="canvasStrip"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: EXACT 7-METRIC SUMMARY TABLE (MATCHES SLIDE 11) -->
+    <section class="panel p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="tableHeading" class="text-sm sm:text-base font-extrabold">
+            Fair Test Results on 30 Unseen Runs (Seeds 200&ndash;229)
+          </h3>
+          <p class="text-xs text-muted">
+            Same 100&times;100 map, 4 waypoints (8 numbers), quadratic penalty (&lambda;=10,000), and 6,000 checks per run.
+          </p>
+        </div>
+        <span id="runCountBadge" class="soft-box px-3 py-1 font-mono-num text-xs font-bold text-sky-400">
+          90 total runs
+        </span>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border);">
+        <table class="w-full text-left border-collapse text-xs sm:text-[13px] tabular">
+          <thead>
+            <tr class="table-head">
+              <th class="py-2.5 px-3.5 font-bold">Metric</th>
+              <th class="py-2.5 px-3.5 font-bold">Hill Climbing</th>
+              <th class="py-2.5 px-3.5 font-bold text-orange-400">Genetic Algorithm</th>
+              <th class="py-2.5 px-3.5 font-bold text-sky-400 bg-sky-500/10">Local-best PSO</th>
+            </tr>
+          </thead>
+          <tbody id="summaryTableBody">
+            <!-- Populated live -->
+          </tbody>
+        </table>
+      </div>
+
+      <p class="text-[11px] text-muted">
+        <strong>Note:</strong> Failed runs add huge penalties that distort the average, so the median is fairer. Browser JS uses a deterministic PRNG; exact Colab NumPy numbers are reported on the presentation slides.
+      </p>
+    </section>
+
+  </main>
+
+  <script>
+    /* =====================================================================
+       1. EXACT V11 BENCHMARK CONSTANTS (100% IDENTICAL TO SLIDES)
+       ===================================================================== */
+    const MAP_SIZE = 100.0;
+    const START_PT = { x: 5.0, y: 5.0 };
+    const GOAL_PT = { x: 95.0, y: 95.0 };
+    const D_SAFE = 2.0;
+    const LAMBDA = 10000.0;
+    const NUM_WAYPOINTS = 4;
+    const DIM = NUM_WAYPOINTS * 2; // 8 decision variables
+    const MAX_NFE = 6000;
+    const POP_SIZE = 60;
+    const CHECKPOINT_STEP = 60;
+    const NUM_CHECKPOINTS = MAX_NFE / CHECKPOINT_STEP; // 100 checkpoints (60..6000)
+
+    const NFZS = [
+      { x: 30, y: 25, r: 12, tag: "Z1" },
+      { x: 45, y: 65, r: 15, tag: "Z2" },
+      { x: 75, y: 40, r: 14, tag: "Z3" },
+      { x: 20, y: 70, r: 11, tag: "Z4" },
+      { x: 75, y: 80, r: 10, tag: "Z5" }
+    ];
+
+    // App State
+    let currentMode = "30";     // "1" | "30" | "100"
+    let layoutMode = "3";       // "3" (Side-by-Side) | "1" (Overlay 3-in-1)
+    let isBlueprint = false;    // false = Radar Dark (default), true = Topo Blueprint Light
+    let currentNfeIdx = NUM_CHECKPOINTS - 1;
+    let playbackSpeed = 1.0;
+    let isPlayingNfe = false;
+    let replayAnimId = null;
+    let ambientAnimId = null;
+    let batchToken = 0;
+    let hoveredSeedIdx = null;
+    let pinnedSeedIdx = null;
+    let gliderPhase = 0;        // Smooth 0..1 continuous UAV glider phase on all 3 maps
+    let arenaRuns = { HC: [], GA: [], PSO: [] };
+
+    /* =====================================================================
+       2. DETERMINISTIC PRNG (Mulberry32 + Box-Muller Gaussian)
+       ===================================================================== */
+    function createRNG(seed) {
+      let a = (seed >>> 0) || 1;
+      function next() {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      function uniform(lo, hi) {
+        return lo + (hi - lo) * next();
+      }
+      let spare = null;
+      function gaussian(std = 1.0) {
+        if (spare !== null) {
+          const v = spare;
+          spare = null;
+          return v * std;
+        }
+        let u = 0, v = 0;
+        while (u <= 1e-12) u = next();
+        v = next();
+        const mag = Math.sqrt(-2.0 * Math.log(u));
+        spare = mag * Math.sin(2.0 * Math.PI * v);
+        return mag * Math.cos(2.0 * Math.PI * v) * std;
+      }
+      return { next, uniform, gaussian };
+    }
+
+    function clip(v, lo, hi) {
+      return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    /* =====================================================================
+       3. EXACT V11 OBJECTIVE FUNCTION: LENGTH + 10,000 * SUM [viol]^2
+       ===================================================================== */
+    const _px = new Float64Array(6);
+    const _py = new Float64Array(6);
+
+    function evaluateRoute(vec, counter) {
+      counter.calls += 1;
+
+      _px[0] = START_PT.x; _py[0] = START_PT.y;
+      for (let i = 0; i < NUM_WAYPOINTS; i++) {
+        _px[i + 1] = clip(vec[i * 2], 0.0, MAP_SIZE);
+        _py[i + 1] = clip(vec[i * 2 + 1], 0.0, MAP_SIZE);
+      }
+      _px[5] = GOAL_PT.x; _py[5] = GOAL_PT.y;
+
+      let pathLength = 0.0;
+      let penaltySum = 0.0;
+      let hasCollision = false;
+      let hasClearanceMiss = false;
+
+      for (let j = 0; j < 5; j++) {
+        const ax = _px[j], ay = _py[j];
+        const abx = _px[j + 1] - ax;
+        const aby = _py[j + 1] - ay;
+        const abLenSq = abx * abx + aby * aby;
+        pathLength += Math.sqrt(abLenSq);
+
+        for (let k = 0; k < NFZS.length; k++) {
+          const cx = NFZS[k].x, cy = NFZS[k].y, rk = NFZS[k].r;
+          let t = 0.0;
+          if (abLenSq > 1e-12) {
+            t = ((cx - ax) * abx + (cy - ay) * aby) / abLenSq;
+            if (t < 0.0) t = 0.0;
+            else if (t > 1.0) t = 1.0;
+          }
+          const dx = (ax + t * abx) - cx;
+          const dy = (ay + t * aby) - cy;
+          const dMin = Math.sqrt(dx * dx + dy * dy);
+
+          if (dMin < rk) hasCollision = true;
+          const req = rk + D_SAFE;
+          if (dMin < req) {
+            hasClearanceMiss = true;
+            const viol = req - dMin;
+            penaltySum += viol * viol;
+          }
+        }
+      }
+
+      const cost = pathLength + LAMBDA * penaltySum;
+      const statusCode = hasCollision ? 0 : (hasClearanceMiss ? 1 : 2);
+      return { cost, length: pathLength, statusCode };
+    }
+
+    /* =====================================================================
+       4. THREE ALGORITHMS — STRICT 6,000 NFE (EXACT V11 SPECS)
+       ===================================================================== */
+    function runHC(seed) {
+      const t0 = performance.now();
+      const rng = createRNG(seed);
+      const counter = { calls: 0 };
+      const sigma = 2.5;
+
+      const cur = new Float64Array(DIM);
+      for (let d = 0; d < DIM; d++) cur[d] = rng.uniform(10.0, 90.0);
+      let curEv = evaluateRoute(cur, counter);
+
+      const cand = new Float64Array(DIM);
+      const checkpoints = new Array(NUM_CHECKPOINTS);
+      let cpIdx = 0;
+      let nextCp = CHECKPOINT_STEP;
+
+      while (counter.calls < MAX_NFE) {
+        for (let d = 0; d < DIM; d++) {
+          cand[d] = clip(cur[d] + rng.gaussian(sigma), 0.0, MAP_SIZE);
+        }
+        const candEv = evaluateRoute(cand, counter);
+        if (candEv.cost < curEv.cost) {
+          cur.set(cand);
+          curEv = candEv;
+        }
+        if (counter.calls === nextCp) {
+          checkpoints[cpIdx++] = {
+            nfe: counter.calls,
+            cost: curEv.cost,
+            length: curEv.length,
+            statusCode: curEv.statusCode,
+            vec: new Float32Array(cur)
+          };
+          nextCp += CHECKPOINT_STEP;
+        }
+      }
+
+      if (counter.calls !== MAX_NFE) throw new Error(`HC NFE mismatch: ${counter.calls}`);
+      return { seed, runtimeMs: performance.now() - t0, checkpoints };
+    }
+
+    function runGA(seed) {
+      const t0 = performance.now();
+      const rng = createRNG(seed);
+      const counter = { calls: 0 };
+      const popSize = POP_SIZE;
+      const nGens = MAX_NFE / popSize - 1; // 99
+      const pc = 0.85, pm = 0.15, sigma = 3.0, tourK = 3;
+
+      let pop = new Array(popSize);
+      let evals = new Array(popSize);
+      let bestVec = new Float64Array(DIM);
+      let bestEv = null;
+
+      for (let i = 0; i < popSize; i++) {
+        const ind = new Float64Array(DIM);
+        for (let d = 0; d < DIM; d++) ind[d] = rng.uniform(10.0, 90.0);
+        const ev = evaluateRoute(ind, counter);
+        pop[i] = ind;
+        evals[i] = ev;
+        if (!bestEv || ev.cost < bestEv.cost) {
+          bestEv = ev;
+          bestVec.set(ind);
+        }
+      }
+
+      const checkpoints = new Array(NUM_CHECKPOINTS);
+      checkpoints[0] = {
+        nfe: counter.calls,
+        cost: bestEv.cost,
+        length: bestEv.length,
+        statusCode: bestEv.statusCode,
+        vec: new Float32Array(bestVec)
+      };
+
+      function tournamentIdx() {
+        let bestIdx = Math.floor(rng.next() * popSize);
+        for (let k = 1; k < tourK; k++) {
+          const idx = Math.floor(rng.next() * popSize);
+          if (evals[idx].cost < evals[bestIdx].cost) bestIdx = idx;
+        }
+        return bestIdx;
+      }
+
+      for (let g = 0; g < nGens; g++) {
+        let e1 = 0, e2 = 1;
+        if (evals[e2].cost < evals[e1].cost) { const tmp = e1; e1 = e2; e2 = tmp; }
+        for (let i = 2; i < popSize; i++) {
+          if (evals[i].cost < evals[e1].cost) { e2 = e1; e1 = i; }
+          else if (evals[i].cost < evals[e2].cost) { e2 = i; }
+        }
+
+        const newPop = [new Float64Array(pop[e1]), new Float64Array(pop[e2])];
+
+        while (newPop.length < popSize) {
+          const p1 = pop[tournamentIdx()];
+          const p2 = pop[tournamentIdx()];
+          const c1 = new Float64Array(DIM);
+          const c2 = new Float64Array(DIM);
+
+          if (rng.next() < pc) {
+            const alpha = rng.next();
+            const inv = 1.0 - alpha;
+            for (let d = 0; d < DIM; d++) {
+              c1[d] = alpha * p1[d] + inv * p2[d];
+              c2[d] = inv * p1[d] + alpha * p2[d];
+            }
+          } else {
+            c1.set(p1);
+            c2.set(p2);
+          }
+
+          for (let ci = 0; ci < 2 && newPop.length < popSize; ci++) {
+            const child = ci === 0 ? c1 : c2;
+            for (let d = 0; d < DIM; d++) {
+              if (rng.next() < pm) child[d] += rng.gaussian(sigma);
+              child[d] = clip(child[d], 0.0, MAP_SIZE);
+            }
+            newPop.push(child);
+          }
+        }
+
+        pop = newPop;
+        for (let i = 0; i < popSize; i++) {
+          const ev = evaluateRoute(pop[i], counter);
+          evals[i] = ev;
+          if (ev.cost < bestEv.cost) {
+            bestEv = ev;
+            bestVec.set(pop[i]);
+          }
+        }
+
+        checkpoints[g + 1] = {
+          nfe: counter.calls,
+          cost: bestEv.cost,
+          length: bestEv.length,
+          statusCode: bestEv.statusCode,
+          vec: new Float32Array(bestVec)
+        };
+      }
+
+      if (counter.calls !== MAX_NFE) throw new Error(`GA NFE mismatch: ${counter.calls}`);
+      return { seed, runtimeMs: performance.now() - t0, checkpoints };
+    }
+
+    function runPSO(seed) {
+      const t0 = performance.now();
+      const rng = createRNG(seed);
+      const counter = { calls: 0 };
+      const swarmSize = POP_SIZE;
+      const nUpdates = MAX_NFE / swarmSize - 1; // 99
+      const c1 = 1.5, c2 = 1.5, vMax = 5.0, wStart = 0.9, wEnd = 0.4;
+
+      const X = new Array(swarmSize);
+      const V = new Array(swarmSize);
+      const pBestX = new Array(swarmSize);
+      const pBestEv = new Array(swarmSize);
+      let gBestIdx = 0;
+
+      for (let i = 0; i < swarmSize; i++) {
+        const pos = new Float64Array(DIM);
+        const vel = new Float64Array(DIM);
+        for (let d = 0; d < DIM; d++) {
+          pos[d] = rng.uniform(10.0, 90.0);
+          vel[d] = rng.uniform(-vMax, vMax);
+        }
+        const ev = evaluateRoute(pos, counter);
+        X[i] = pos;
+        V[i] = vel;
+        pBestX[i] = new Float64Array(pos);
+        pBestEv[i] = ev;
+        if (ev.cost < pBestEv[gBestIdx].cost) gBestIdx = i;
+      }
+
+      const checkpoints = new Array(NUM_CHECKPOINTS);
+      checkpoints[0] = {
+        nfe: counter.calls,
+        cost: pBestEv[gBestIdx].cost,
+        length: pBestEv[gBestIdx].length,
+        statusCode: pBestEv[gBestIdx].statusCode,
+        vec: new Float32Array(pBestX[gBestIdx])
+      };
+
+      const lBestX = new Array(swarmSize);
+
+      for (let u = 0; u < nUpdates; u++) {
+        const w = wStart + (wEnd - wStart) * (u / (nUpdates - 1));
+
+        for (let i = 0; i < swarmSize; i++) {
+          let bestNb = i;
+          let bestC = pBestEv[i].cost;
+          for (let off = -2; off <= 2; off++) {
+            const nb = (i + off + swarmSize) % swarmSize;
+            if (pBestEv[nb].cost < bestC) {
+              bestC = pBestEv[nb].cost;
+              bestNb = nb;
+            }
+          }
+          lBestX[i] = pBestX[bestNb];
+        }
+
+        for (let i = 0; i < swarmSize; i++) {
+          const xi = X[i], vi = V[i], pbi = pBestX[i], lbi = lBestX[i];
+          for (let d = 0; d < DIM; d++) {
+            const r1 = rng.next();
+            const r2 = rng.next();
+            let nv = w * vi[d] + c1 * r1 * (pbi[d] - xi[d]) + c2 * r2 * (lbi[d] - xi[d]);
+            nv = clip(nv, -vMax, vMax);
+            vi[d] = nv;
+            xi[d] = clip(xi[d] + nv, 0.0, MAP_SIZE);
+          }
+          const ev = evaluateRoute(xi, counter);
+          if (ev.cost < pBestEv[i].cost) {
+            pBestEv[i] = ev;
+            pBestX[i].set(xi);
+            if (ev.cost < pBestEv[gBestIdx].cost) gBestIdx = i;
+          }
+        }
+
+        checkpoints[u + 1] = {
+          nfe: counter.calls,
+          cost: pBestEv[gBestIdx].cost,
+          length: pBestEv[gBestIdx].length,
+          statusCode: pBestEv[gBestIdx].statusCode,
+          vec: new Float32Array(pBestX[gBestIdx])
+        };
+      }
+
+      if (counter.calls !== MAX_NFE) throw new Error(`PSO NFE mismatch: ${counter.calls}`);
+      return { seed, runtimeMs: performance.now() - t0, checkpoints };
+    }
+
+    /* =====================================================================
+       5. STATISTICS & FORMATTING HELPERS
+       ===================================================================== */
+    function medianOf(arr) {
+      if (!arr.length) return NaN;
+      const s = arr.slice().sort((a, b) => a - b);
+      const mid = Math.floor(s.length / 2);
+      return s.length % 2 === 0 ? (s[mid - 1] + s[mid]) / 2 : s[mid];
+    }
+
+    function meanStdOf(arr) {
+      if (!arr.length) return { mean: NaN, std: NaN };
+      const mean = arr.reduce((sum, v) => sum + v, 0) / arr.length;
+      if (arr.length === 1) return { mean, std: 0 };
+      const varSum = arr.reduce((sum, v) => sum + (v - mean) * (v - mean), 0) / (arr.length - 1);
+      return { mean, std: Math.sqrt(varSum) };
+    }
+
+    function fmtCost(v) {
+      if (!Number.isFinite(v)) return "--";
+      if (v >= 10000) return Math.round(v).toLocaleString("en-US");
+      if (v >= 1000) return v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      return v.toFixed(2);
+    }
+
+    function computeMethodStats(methodKey, cpIdx) {
+      const runs = arenaRuns[methodKey];
+      const n = runs.length;
+      if (!n) return null;
+
+      let cfCount = 0;
+      let gapCount = 0;
+      const costs = [];
+      const safeLengths = [];
+      let totalRuntimeMs = 0;
+
+      for (let i = 0; i < n; i++) {
+        const cp = runs[i].checkpoints[cpIdx];
+        costs.push(cp.cost);
+        totalRuntimeMs += runs[i].runtimeMs;
+        if (cp.statusCode >= 1) cfCount++;
+        if (cp.statusCode === 2) {
+          gapCount++;
+          safeLengths.push(cp.length);
+        }
+      }
+
+      const ms = meanStdOf(costs);
+      // Median representative run index for live UAV glider visualization
+      const sortedIdx = runs.map((r, idx) => ({ idx, cost: r.checkpoints[cpIdx].cost }))
+                            .sort((a, b) => a.cost - b.cost);
+      const medRunIdx = sortedIdx[Math.floor(sortedIdx.length / 2)].idx;
+
+      return {
+        n,
+        cfCount,
+        gapCount,
+        cfPct: (cfCount / n) * 100,
+        gapPct: (gapCount / n) * 100,
+        minCost: Math.min(...costs),
+        medCost: medianOf(costs),
+        meanCost: ms.mean,
+        stdCost: ms.std,
+        medRunIdx,
+        avgSafeLen: safeLengths.length ? safeLengths.reduce((s, v) => s + v, 0) / safeLengths.length : NaN,
+        avgRuntimeMs: totalRuntimeMs / n
+      };
+    }
+
+    /* =====================================================================
+       6. DISTINCT AEROSPACE RADAR / TOPO BLUEPRINT RENDERERS
+       ===================================================================== */
+    const canvases = {
+      HC: document.getElementById("canvasHC"),
+      GA: document.getElementById("canvasGA"),
+      PSO: document.getElementById("canvasPSO"),
+      OVERLAY: document.getElementById("canvasOverlay"),
+      CHART: document.getElementById("canvasChart"),
+      STRIP: document.getElementById("canvasStrip")
+    };
+
+    const MAP_PAD = { left: 28, right: 12, top: 12, bottom: 22 };
+    const CONV_PAD = { left: 50, right: 16, top: 16, bottom: 32 };
+    const STRIP_PAD = { left: 52, right: 18, top: 18, bottom: 32 };
+
+    function getThemePalette() {
+      if (isBlueprint) {
+        return {
+          mapBg0: "#F7FAFC",
+          mapBg1: "#EEF3F8",
+          gridMinor: "rgba(15, 23, 42, 0.045)",
+          gridMajor: "rgba(15, 23, 42, 0.11)",
+          radarRing: "rgba(2, 132, 199, 0.09)",
+          axisText: "#64748B",
+          frame: "#CBD5E1",
+          directLine: "rgba(100, 116, 139, 0.35)",
+          nfzCoreFill: "rgba(220, 38, 38, 0.16)",
+          nfzCoreStroke: "#DC2626",
+          nfzHatch: "rgba(220, 38, 38, 0.15)",
+          nfzBufStroke: "rgba(220, 38, 38, 0.58)",
+          nfzText: "#991B1B",
+          chartBg: "#FAFBFD",
+          chartGrid: "#E2E8F0",
+          cursorLine: "rgba(15, 23, 42, 0.45)",
+          labelInk: "#0F172A",
+          pso: "#0284C7",
+          ga: "#EA580C",
+          hc: "#475569",
+          green: "#059669",
+          amber: "#D97706",
+          red: "#DC2626"
+        };
+      }
+      return {
+        mapBg0: "#071222",
+        mapBg1: "#0B1B30",
+        gridMinor: "rgba(56, 189, 248, 0.045)",
+        gridMajor: "rgba(56, 189, 248, 0.12)",
+        radarRing: "rgba(56, 189, 248, 0.09)",
+        axisText: "#64748B",
+        frame: "#1E3A5F",
+        directLine: "rgba(148, 163, 184, 0.25)",
+        nfzCoreFill: "rgba(239, 68, 68, 0.22)",
+        nfzCoreStroke: "#F87171",
+        nfzHatch: "rgba(248, 113, 113, 0.20)",
+        nfzBufStroke: "rgba(248, 113, 113, 0.62)",
+        nfzText: "#FECACA",
+        chartBg: "#091324",
+        chartGrid: "#172944",
+        cursorLine: "rgba(226, 232, 240, 0.55)",
+        labelInk: "#E2E8F0",
+        pso: "#38BDF8",
+        ga: "#FB923C",
+        hc: "#94A3B8",
+        green: "#34D399",
+        amber: "#FBBF24",
+        red: "#F87171"
+      };
+    }
+
+    function resizeCanvases() {
+      const dpr = window.devicePixelRatio || 1;
+      const items = [
+        [canvases.HC, "wrapHC"],
+        [canvases.GA, "wrapGA"],
+        [canvases.PSO, "wrapPSO"],
+        [canvases.OVERLAY, "wrapOverlay"],
+        [canvases.CHART, "wrapChart"],
+        [canvases.STRIP, "wrapStrip"]
+      ];
+      for (const [cvs, wrapId] of items) {
+        const wrap = document.getElementById(wrapId);
+        if (!wrap) continue;
+        const rect = wrap.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) continue;
+        cvs.width = Math.round(rect.width * dpr);
+        cvs.height = Math.round(rect.height * dpr);
+        const ctx = cvs.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      renderAll();
+    }
+
+    function strokeRoute(ctx, vec, toSx, toSy) {
+      ctx.beginPath();
+      ctx.moveTo(toSx(START_PT.x), toSy(START_PT.y));
+      for (let i = 0; i < NUM_WAYPOINTS; i++) {
+        ctx.lineTo(toSx(vec[i * 2]), toSy(vec[i * 2 + 1]));
+      }
+      ctx.lineTo(toSx(GOAL_PT.x), toSy(GOAL_PT.y));
+      ctx.stroke();
+    }
+
+    // Interpolate UAV glider point + heading angle along any 6-point route
+    function sampleRoutePoint(vec, phase) {
+      const pts = [{ x: START_PT.x, y: START_PT.y }];
+      for (let i = 0; i < NUM_WAYPOINTS; i++) pts.push({ x: vec[i * 2], y: vec[i * 2 + 1] });
+      pts.push({ x: GOAL_PT.x, y: GOAL_PT.y });
+
+      const lens = [];
+      let total = 0;
+      for (let i = 0; i < 5; i++) {
+        const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        lens.push(l);
+        total += l;
+      }
+      let d = clip(phase, 0, 1) * total;
+      for (let i = 0; i < 5; i++) {
+        if (d <= lens[i] || i === 4) {
+          const t = lens[i] > 1e-9 ? d / lens[i] : 0;
+          const dx = pts[i + 1].x - pts[i].x;
+          const dy = pts[i + 1].y - pts[i].y;
+          return {
+            x: pts[i].x + dx * t,
+            y: pts[i].y + dy * t,
+            angle: Math.atan2(-dy, dx)
+          };
+        }
+        d -= lens[i];
+      }
+      return { x: START_PT.x, y: START_PT.y, angle: -Math.PI / 4 };
+    }
+
+    // Draw sleek mini UAV chevron aircraft gliding along the representative route
+    function drawUavGlider(ctx, sx, sy, angle, color) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(angle);
+
+      // Soft beacon halo
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.24;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+
+      // Crisp aerospace delta-wing UAV icon
+      ctx.fillStyle = "#FFFFFF";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(7.5, 0);
+      ctx.lineTo(-5.5, -5.2);
+      ctx.lineTo(-2.8, 0);
+      ctx.lineTo(-5.5, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw the shared Aerospace Radar / Blueprint Airspace backdrop (NO Matplotlib look!)
+    function drawAirspaceBackdrop(ctx, w, h, pal) {
+      const plotW = w - MAP_PAD.left - MAP_PAD.right;
+      const plotH = h - MAP_PAD.top - MAP_PAD.bottom;
+      const scale = plotW / MAP_SIZE;
+      const toSx = x => MAP_PAD.left + (x / MAP_SIZE) * plotW;
+      const toSy = y => MAP_PAD.top + ((MAP_SIZE - y) / MAP_SIZE) * plotH;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Deep radial / linear aerospace canvas backdrop
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, pal.mapBg0);
+      bg.addColorStop(1, pal.mapBg1);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Clip interior map effects cleanly
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(MAP_PAD.left, MAP_PAD.top, plotW, plotH);
+      ctx.clip();
+
+      // Subtle Radar Range Rings radiating from Launch Pad S(5,5)
+      const sOriginX = toSx(START_PT.x), sOriginY = toSy(START_PT.y);
+      ctx.strokeStyle = pal.radarRing;
+      ctx.lineWidth = 1;
+      for (const rad of [25, 50, 75, 100, 125]) {
+        ctx.beginPath();
+        ctx.arc(sOriginX, sOriginY, rad * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Fine 10-unit sub-grid + 20-unit major grid
+      for (let v = 10; v < 100; v += 10) {
+        const px = toSx(v), py = toSy(v);
+        ctx.strokeStyle = (v % 20 === 0) ? pal.gridMajor : pal.gridMinor;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px, MAP_PAD.top); ctx.lineTo(px, MAP_PAD.top + plotH); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(MAP_PAD.left, py); ctx.lineTo(MAP_PAD.left + plotW, py); ctx.stroke();
+      }
+
+      // Direct blocked straight-line corridor S -> G
+      ctx.save();
+      ctx.strokeStyle = pal.directLine;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(toSx(START_PT.x), toSy(START_PT.y));
+      ctx.lineTo(toSx(GOAL_PT.x), toSy(GOAL_PT.y));
+      ctx.stroke();
+      ctx.restore();
+
+      // 5 Tactical Hatched No-Fly Zone Domes + 2-unit dashed buffer rings
+      for (let k = 0; k < NFZS.length; k++) {
+        const z = NFZS[k];
+        const cx = toSx(z.x), cy = toSy(z.y);
+        const rPx = z.r * scale;
+        const rSafePx = (z.r + D_SAFE) * scale;
+
+        // Outer 2-unit safety ring (dashed)
+        ctx.save();
+        ctx.strokeStyle = pal.nfzBufStroke;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, rSafePx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Core NFZ circle with radial glow + diagonal tactical hatching
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+        const radGrad = ctx.createRadialGradient(cx, cy, rPx * 0.15, cx, cy, rPx);
+        radGrad.addColorStop(0, isBlueprint ? "rgba(220,38,38,0.08)" : "rgba(239,68,68,0.09)");
+        radGrad.addColorStop(1, pal.nfzCoreFill);
+        ctx.fillStyle = radGrad;
+        ctx.fill();
+
+        ctx.clip();
+        ctx.strokeStyle = pal.nfzHatch;
+        ctx.lineWidth = 1;
+        for (let d = -rPx * 2; d <= rPx * 2; d += 7) {
+          ctx.beginPath();
+          ctx.moveTo(cx + d - rPx, cy - rPx);
+          ctx.lineTo(cx + d + rPx, cy + rPx);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = pal.nfzCoreStroke;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp tactical zone tag
+        ctx.fillStyle = pal.nfzText;
+        ctx.font = "700 9.5px JetBrains Mono, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(z.tag, cx, cy);
+      }
+
+      // Minimal North Compass watermark (top-left inside map)
+      ctx.fillStyle = pal.axisText;
+      ctx.font = "700 8.5px JetBrains Mono, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("N ↑", MAP_PAD.left + 7, MAP_PAD.top + 6);
+
+      ctx.restore();
+
+      // Axis ticks + frame
+      ctx.strokeStyle = pal.frame;
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(MAP_PAD.left, MAP_PAD.top, plotW, plotH);
+
+      ctx.fillStyle = pal.axisText;
+      ctx.font = "9.5px JetBrains Mono, monospace";
+      for (let v = 0; v <= 100; v += 20) {
+        const px = toSx(v), py = toSy(v);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(String(v), px, MAP_PAD.top + plotH + 5);
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(v), MAP_PAD.left - 5, py);
+      }
+
+      return { plotW, plotH, scale, toSx, toSy };
+    }
+
+    function drawStartGoalPads(ctx, toSx, toSy, pal) {
+      const sx = toSx(START_PT.x), sy = toSy(START_PT.y);
+      ctx.fillStyle = pal.pso;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = pal.labelInk;
+      ctx.font = "800 9.5px Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("S", sx + 8, sy);
+
+      const gx = toSx(GOAL_PT.x), gy = toSy(GOAL_PT.y);
+      ctx.fillStyle = "#F59E0B";
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 6.8);
+      ctx.lineTo(gx + 6.8, gy);
+      ctx.lineTo(gx, gy + 6.8);
+      ctx.lineTo(gx - 6.8, gy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = pal.labelInk;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("G", gx - 8, gy - 4);
+    }
+
+    // Draw ONE algorithm panel (called simultaneously for HC, GA, and PSO)
+    function drawMethodArena(methodKey) {
+      const cvs = canvases[methodKey];
+      const w = cvs.clientWidth, h = cvs.clientHeight;
+      if (w < 10 || h < 10) return;
+
+      const ctx = cvs.getContext("2d");
+      const pal = getThemePalette();
+      const { toSx, toSy } = drawAirspaceBackdrop(ctx, w, h, pal);
+
+      const runs = arenaRuns[methodKey];
+      const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+      const activeSeedIdx = hoveredSeedIdx !== null ? hoveredSeedIdx : pinnedSeedIdx;
+      const accent = methodKey === "PSO" ? pal.pso : (methodKey === "GA" ? pal.ga : pal.hc);
+
+      let gliderVec = null;
+      let gliderCol = accent;
+
+      if (runs.length === 1) {
+        const cp = runs[0].checkpoints[cpIdx];
+        gliderVec = cp.vec;
+        gliderCol = cp.statusCode === 2 ? pal.green : (cp.statusCode === 1 ? pal.amber : pal.red);
+
+        // Soft outer corridor glow
+        ctx.save();
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.22;
+        ctx.lineWidth = 6.5;
+        ctx.lineJoin = "round";
+        strokeRoute(ctx, cp.vec, toSx, toSy);
+        ctx.restore();
+
+        // Crisp main flight path
+        ctx.save();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.6;
+        ctx.lineJoin = "round";
+        strokeRoute(ctx, cp.vec, toSx, toSy);
+
+        for (let i = 0; i < NUM_WAYPOINTS; i++) {
+          const wx = toSx(cp.vec[i * 2]), wy = toSy(cp.vec[i * 2 + 1]);
+          ctx.fillStyle = isBlueprint ? "#FFFFFF" : "#071222";
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(wx, wy, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (runs.length > 1) {
+        const dimmed = activeSeedIdx !== null;
+        const n = runs.length;
+        const alpha = dimmed ? 0.08 : (n > 50 ? 0.28 : 0.56);
+        const lw = n > 50 ? 1.05 : 1.45;
+
+        const layers = [
+          { code: 0, color: isBlueprint ? `rgba(220, 38, 38, ${alpha})` : `rgba(248, 113, 113, ${alpha})` },
+          { code: 1, color: isBlueprint ? `rgba(217, 119, 6, ${Math.min(0.9, alpha + 0.22)})` : `rgba(251, 191, 36, ${Math.min(0.9, alpha + 0.22)})` },
+          { code: 2, color: isBlueprint ? `rgba(5, 150, 105, ${Math.min(0.86, alpha + 0.14)})` : `rgba(52, 211, 153, ${Math.min(0.88, alpha + 0.14)})` }
+        ];
+
+        ctx.save();
+        ctx.lineWidth = lw;
+        ctx.lineJoin = "round";
+        for (const layer of layers) {
+          ctx.strokeStyle = layer.color;
+          for (let i = 0; i < n; i++) {
+            if (dimmed && i === activeSeedIdx) continue;
+            const cp = runs[i].checkpoints[cpIdx];
+            if (cp.statusCode === layer.code) strokeRoute(ctx, cp.vec, toSx, toSy);
+          }
+        }
+        ctx.restore();
+
+        // Highlight either the hovered/pinned seed OR the median representative route
+        const st = computeMethodStats(methodKey, cpIdx);
+        const focusIdx = dimmed ? activeSeedIdx : (st ? st.medRunIdx : 0);
+        if (runs[focusIdx]) {
+          const cp = runs[focusIdx].checkpoints[cpIdx];
+          gliderVec = cp.vec;
+          const hlCol = cp.statusCode === 2 ? pal.green : (cp.statusCode === 1 ? pal.amber : pal.red);
+          gliderCol = hlCol;
+
+          if (dimmed) {
+            ctx.save();
+            ctx.strokeStyle = hlCol;
+            ctx.globalAlpha = 0.25;
+            ctx.lineWidth = 7;
+            ctx.lineJoin = "round";
+            strokeRoute(ctx, cp.vec, toSx, toSy);
+            ctx.globalAlpha = 1.0;
+            ctx.lineWidth = 3.0;
+            strokeRoute(ctx, cp.vec, toSx, toSy);
+            for (let i = 0; i < NUM_WAYPOINTS; i++) {
+              ctx.fillStyle = "#FFFFFF";
+              ctx.strokeStyle = hlCol;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(toSx(cp.vec[i * 2]), toSy(cp.vec[i * 2 + 1]), 3.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+      }
+
+      drawStartGoalPads(ctx, toSx, toSy, pal);
+
+      // Live Animated UAV Glider showing real-time trajectory motion on all 3 screens simultaneously!
+      if (gliderVec) {
+        const g = sampleRoutePoint(gliderVec, gliderPhase);
+        drawUavGlider(ctx, toSx(g.x), toSy(g.y), g.angle, gliderCol);
+      }
+    }
+
+    // Draw Combined 3-in-1 Overlay Map (all 3 algorithms on one shared airspace)
+    function drawOverlayArena() {
+      if (layoutMode !== "1") return;
+      const cvs = canvases.OVERLAY;
+      const w = cvs.clientWidth, h = cvs.clientHeight;
+      if (w < 10 || h < 10) return;
+
+      const ctx = cvs.getContext("2d");
+      const pal = getThemePalette();
+      const { toSx, toSy } = drawAirspaceBackdrop(ctx, w, h, pal);
+      const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+      const activeSeedIdx = hoveredSeedIdx !== null ? hoveredSeedIdx : pinnedSeedIdx;
+
+      const specs = [
+        { key: "HC", col: pal.hc, dash: [4, 4], width: 2.3 },
+        { key: "GA", col: pal.ga, dash: [8, 5], width: 2.6 },
+        { key: "PSO", col: pal.pso, dash: [], width: 3.3 }
+      ];
+
+      for (const sp of specs) {
+        const runs = arenaRuns[sp.key];
+        if (!runs.length) continue;
+
+        const st = computeMethodStats(sp.key, cpIdx);
+        const focusIdx = activeSeedIdx !== null && runs[activeSeedIdx] ? activeSeedIdx : (st ? st.medRunIdx : 0);
+        const cp = runs[focusIdx].checkpoints[cpIdx];
+
+        // Faint bundle behind in multi-run mode
+        if (runs.length > 1 && activeSeedIdx === null) {
+          ctx.save();
+          ctx.strokeStyle = sp.col;
+          ctx.globalAlpha = runs.length > 50 ? 0.08 : 0.14;
+          ctx.lineWidth = 1.0;
+          for (let i = 0; i < runs.length; i++) strokeRoute(ctx, runs[i].checkpoints[cpIdx].vec, toSx, toSy);
+          ctx.restore();
+        }
+
+        // Bold representative / pinned route
+        ctx.save();
+        ctx.strokeStyle = sp.col;
+        ctx.lineWidth = sp.width;
+        ctx.lineJoin = "round";
+        ctx.setLineDash(sp.dash);
+        strokeRoute(ctx, cp.vec, toSx, toSy);
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Live animated UAV glider for each of the 3 algorithms racing simultaneously!
+        const g = sampleRoutePoint(cp.vec, gliderPhase);
+        drawUavGlider(ctx, toSx(g.x), toSy(g.y), g.angle, sp.col);
+      }
+
+      drawStartGoalPads(ctx, toSx, toSy, pal);
+    }
+
+    // Convergence Chart (Log10 Cost vs. NFE) — Click/drag to scrub all 3 maps
+    function drawConvergenceChart() {
+      const cvs = canvases.CHART;
+      const w = cvs.clientWidth, h = cvs.clientHeight;
+      if (w < 10 || h < 10) return;
+
+      const ctx = cvs.getContext("2d");
+      const pal = getThemePalette();
+      const plotW = w - CONV_PAD.left - CONV_PAD.right;
+      const plotH = h - CONV_PAD.top - CONV_PAD.bottom;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = pal.chartBg;
+      ctx.fillRect(0, 0, w, h);
+
+      const minLog = 2.0, maxLog = 6.7;
+      const xToPx = idx => CONV_PAD.left + ((idx + 1) / NUM_CHECKPOINTS) * plotW;
+      const yToPx = cost => {
+        const lv = Math.log10(Math.max(cost, 100));
+        return CONV_PAD.top + (1 - clip((lv - minLog) / (maxLog - minLog), 0, 1)) * plotH;
+      };
+
+      ctx.strokeStyle = pal.chartGrid;
+      ctx.lineWidth = 1;
+      ctx.font = "9.5px JetBrains Mono, monospace";
+      ctx.fillStyle = pal.axisText;
+
+      for (let p = 2; p <= 6; p++) {
+        const py = yToPx(Math.pow(10, p));
+        ctx.beginPath(); ctx.moveTo(CONV_PAD.left, py); ctx.lineTo(CONV_PAD.left + plotW, py); ctx.stroke();
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText(`10^${p}`, CONV_PAD.left - 7, py);
+      }
+      for (let nfe = 0; nfe <= MAX_NFE; nfe += 1000) {
+        const px = CONV_PAD.left + (nfe / MAX_NFE) * plotW;
+        ctx.beginPath(); ctx.moveTo(px, CONV_PAD.top); ctx.lineTo(px, CONV_PAD.top + plotH); ctx.stroke();
+        ctx.textAlign = "center"; ctx.textBaseline = "top";
+        ctx.fillText(nfe.toLocaleString(), px, CONV_PAD.top + plotH + 6);
+      }
+
+      ctx.strokeStyle = pal.frame;
+      ctx.strokeRect(CONV_PAD.left, CONV_PAD.top, plotW, plotH);
+
+      const cfgs = [
+        { key: "HC", col: pal.hc },
+        { key: "GA", col: pal.ga },
+        { key: "PSO", col: pal.pso }
+      ];
+
+      // Individual faint seed curves
+      for (const cfg of cfgs) {
+        const runs = arenaRuns[cfg.key];
+        if (runs.length <= 1) continue;
+        ctx.save();
+        ctx.strokeStyle = cfg.col;
+        ctx.globalAlpha = runs.length > 50 ? 0.08 : 0.14;
+        ctx.lineWidth = 0.9;
+        for (let r = 0; r < runs.length; r++) {
+          const cps = runs[r].checkpoints;
+          ctx.beginPath();
+          for (let i = 0; i < NUM_CHECKPOINTS; i++) {
+            const px = xToPx(i), py = yToPx(cps[i].cost);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Bold median / single-run lines
+      const curIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+      const curX = xToPx(curIdx);
+
+      for (const cfg of cfgs) {
+        const runs = arenaRuns[cfg.key];
+        if (!runs.length) continue;
+
+        ctx.save();
+        ctx.strokeStyle = cfg.col;
+        ctx.lineWidth = cfg.key === "PSO" ? 3.0 : 2.2;
+        if (runs.length === 1) {
+          if (cfg.key === "GA") ctx.setLineDash([7, 4]);
+          else if (cfg.key === "HC") ctx.setLineDash([4, 4]);
+        }
+        ctx.beginPath();
+        let curY = 0;
+        for (let i = 0; i < NUM_CHECKPOINTS; i++) {
+          const vals = runs.map(r => r.checkpoints[i].cost);
+          const yVal = runs.length === 1 ? vals[0] : medianOf(vals);
+          const px = xToPx(i), py = yToPx(yVal);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          if (i === curIdx) curY = py;
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = pal.chartBg;
+        ctx.strokeStyle = cfg.col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(curX, curY, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Live vertical NFE scrubber cursor
+      ctx.save();
+      ctx.strokeStyle = pal.cursorLine;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(curX, CONV_PAD.top);
+      ctx.lineTo(curX, CONV_PAD.top + plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = pal.axisText;
+      ctx.font = "600 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Objective Function Evaluations (NFE)", CONV_PAD.left + plotW / 2, h - 10);
+    }
+
+    // Median vs. Average Visual Strip Plot (Log Cost Distribution)
+    function drawDistributionStrip() {
+      const cvs = canvases.STRIP;
+      const w = cvs.clientWidth, h = cvs.clientHeight;
+      if (w < 10 || h < 10) return;
+
+      const ctx = cvs.getContext("2d");
+      const pal = getThemePalette();
+      const plotW = w - STRIP_PAD.left - STRIP_PAD.right;
+      const plotH = h - STRIP_PAD.top - STRIP_PAD.bottom;
+      const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = pal.chartBg;
+      ctx.fillRect(0, 0, w, h);
+
+      const minLog = 2.0, maxLog = 6.7;
+      const xToPx = cost => STRIP_PAD.left + clip((Math.log10(Math.max(cost, 100)) - minLog) / (maxLog - minLog), 0, 1) * plotW;
+
+      // Safe corridor band (~135)
+      const safeX0 = xToPx(125), safeX1 = xToPx(230);
+      ctx.fillStyle = isBlueprint ? "rgba(16, 185, 129, 0.10)" : "rgba(52, 211, 153, 0.10)";
+      ctx.fillRect(safeX0, STRIP_PAD.top, safeX1 - safeX0, plotH);
+      ctx.fillStyle = pal.green;
+      ctx.font = "700 9px Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("Safe (~135)", safeX0 + 2, STRIP_PAD.top + 10);
+
+      ctx.strokeStyle = pal.chartGrid;
+      ctx.lineWidth = 1;
+      ctx.font = "9.5px JetBrains Mono, monospace";
+      ctx.fillStyle = pal.axisText;
+      for (let p = 2; p <= 6; p++) {
+        const px = xToPx(Math.pow(10, p));
+        ctx.beginPath(); ctx.moveTo(px, STRIP_PAD.top); ctx.lineTo(px, STRIP_PAD.top + plotH); ctx.stroke();
+        ctx.textAlign = "center"; ctx.textBaseline = "top";
+        ctx.fillText(`10^${p}`, px, STRIP_PAD.top + plotH + 6);
+      }
+
+      ctx.strokeStyle = pal.frame;
+      ctx.strokeRect(STRIP_PAD.left, STRIP_PAD.top, plotW, plotH);
+
+      const rows = [
+        { key: "PSO", label: "PSO", col: pal.pso, y: STRIP_PAD.top + plotH * 0.22 },
+        { key: "GA",  label: "GA",  col: pal.ga,  y: STRIP_PAD.top + plotH * 0.54 },
+        { key: "HC",  label: "HC",  col: pal.hc,  y: STRIP_PAD.top + plotH * 0.84 }
+      ];
+
+      for (const row of rows) {
+        const runs = arenaRuns[row.key];
+        const st = computeMethodStats(row.key, cpIdx);
+
+        ctx.strokeStyle = pal.chartGrid;
+        ctx.beginPath(); ctx.moveTo(STRIP_PAD.left, row.y); ctx.lineTo(STRIP_PAD.left + plotW, row.y); ctx.stroke();
+
+        ctx.fillStyle = row.col;
+        ctx.font = "800 11px Inter, sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(row.label, STRIP_PAD.left - 8, row.y);
+
+        if (!st) continue;
+
+        for (let i = 0; i < runs.length; i++) {
+          const cp = runs[i].checkpoints[cpIdx];
+          const px = xToPx(cp.cost);
+          const jitter = (((i * 37) % 19) / 18 - 0.5) * 20;
+          ctx.fillStyle = cp.statusCode === 2 ? pal.green : (cp.statusCode === 1 ? pal.amber : pal.red);
+          ctx.globalAlpha = 0.58;
+          ctx.beginPath();
+          ctx.arc(px, row.y + jitter, runs.length > 50 ? 2.5 : 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1.0;
+
+        const medX = xToPx(st.medCost);
+        const avgX = xToPx(st.meanCost);
+        if (Math.abs(avgX - medX) > 3) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(244, 63, 94, 0.65)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([3, 2]);
+          ctx.beginPath(); ctx.moveTo(medX, row.y); ctx.lineTo(avgX, row.y); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Average circle (rose)
+        ctx.fillStyle = pal.chartBg;
+        ctx.strokeStyle = "#F43F5E";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(avgX, row.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        // Median diamond
+        ctx.save();
+        ctx.translate(medX, row.y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = pal.pso;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-4.6, -4.6, 9.2, 9.2);
+        ctx.strokeRect(-4.6, -4.6, 9.2, 9.2);
+        ctx.restore();
+
+        ctx.fillStyle = pal.labelInk;
+        ctx.font = "700 9px JetBrains Mono, monospace";
+        ctx.textAlign = medX < STRIP_PAD.left + 44 ? "left" : "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(`Med ${fmtCost(st.medCost)}`, medX, row.y - 10);
+      }
+
+      ctx.fillStyle = pal.axisText;
+      ctx.font = "600 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Cost J(X) Distribution at Current NFE (Log Scale)", STRIP_PAD.left + plotW / 2, h - 10);
+    }
+
+    /* =====================================================================
+       7. UI UPDATERS (3 SIMULTANEOUS CARDS, SEED TRIADS, TABLE)
+       ===================================================================== */
+    function updateRing(key, pct) {
+      const circ = 113.1;
+      document.getElementById(`ring${key}`).setAttribute("stroke-dashoffset", (circ * (1 - clip(pct / 100, 0, 1))).toFixed(1));
+      document.getElementById(`ringTxt${key}`).textContent = `${Math.round(pct)}%`;
+    }
+
+    function updateSeedCalloutPills() {
+      const activeIdx = hoveredSeedIdx !== null ? hoveredSeedIdx : pinnedSeedIdx;
+      const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+
+      for (const key of ["HC", "GA", "PSO"]) {
+        const pill = document.getElementById(`pill${key}`);
+        const runs = arenaRuns[key];
+        if (activeIdx === null || !runs[activeIdx]) {
+          pill.classList.add("hidden");
+        } else {
+          const run = runs[activeIdx];
+          const cp = run.checkpoints[cpIdx];
+          const tag = cp.statusCode === 2 ? "2u OK" : (cp.statusCode === 1 ? "No Coll" : "Crash");
+          pill.textContent = `Seed ${run.seed} • ${tag} • ${fmtCost(cp.cost)}`;
+          pill.classList.remove("hidden");
+        }
+      }
+    }
+
+    function renderSeedStrip() {
+      const strip = document.getElementById("seedStrip");
+      const n = arenaRuns.PSO.length;
+      const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+      document.getElementById("btnClearPin").classList.toggle("hidden", pinnedSeedIdx === null);
+
+      if (!n) {
+        strip.innerHTML = `<span class="text-xs text-muted">Computing...</span>`;
+        return;
+      }
+
+      const barColor = code => code === 2 ? "bg-emerald-400" : (code === 1 ? "bg-amber-400" : "bg-red-400");
+      const frag = document.createDocumentFragment();
+
+      for (let i = 0; i < n; i++) {
+        const seed = arenaRuns.PSO[i].seed;
+        const cHC = arenaRuns.HC[i].checkpoints[cpIdx].statusCode;
+        const cGA = arenaRuns.GA[i].checkpoints[cpIdx].statusCode;
+        const cPSO = arenaRuns.PSO[i].checkpoints[cpIdx].statusCode;
+
+        const btn = document.createElement("button");
+        btn.className = `seed-triad px-1.5 py-1 rounded-lg flex flex-col items-center gap-1 ${pinnedSeedIdx === i ? "pinned" : ""}`;
+        btn.title = `Seed ${seed} — HC / GA / PSO (click to pin across all 3 maps)`;
+        btn.innerHTML = `
+          <span class="font-mono-num text-[10px] font-bold leading-none">${seed}</span>
+          <span class="flex items-center gap-0.5">
+            <span class="w-2 h-1.5 rounded-sm ${barColor(cHC)}"></span>
+            <span class="w-2 h-1.5 rounded-sm ${barColor(cGA)}"></span>
+            <span class="w-2 h-1.5 rounded-sm ${barColor(cPSO)}"></span>
+          </span>`;
+
+        btn.addEventListener("mouseenter", () => {
+          hoveredSeedIdx = i;
+          updateSeedCalloutPills();
+          drawAllMaps();
+        });
+        btn.addEventListener("mouseleave", () => {
+          hoveredSeedIdx = null;
+          updateSeedCalloutPills();
+          drawAllMaps();
+        });
+        btn.addEventListener("click", () => {
+          pinnedSeedIdx = pinnedSeedIdx === i ? null : i;
+          renderSeedStrip();
+          updateSeedCalloutPills();
+          drawAllMaps();
+        });
+        frag.appendChild(btn);
+      }
+
+      strip.innerHTML = "";
+      strip.appendChild(frag);
+    }
+
+    function updateCardsAndTable() {
+      const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+      const nfe = (cpIdx + 1) * CHECKPOINT_STEP;
+      document.getElementById("nfeBadge").textContent = `${nfe.toLocaleString()} / 6,000`;
+      document.getElementById("nfeScrubber").value = cpIdx;
+
+      const isSingle = currentMode === "1";
+      const stats = {
+        HC: computeMethodStats("HC", cpIdx),
+        GA: computeMethodStats("GA", cpIdx),
+        PSO: computeMethodStats("PSO", cpIdx)
+      };
+
+      for (const key of ["HC", "GA", "PSO"]) {
+        const st = stats[key];
+        document.getElementById(`lblCost${key}`).textContent = isSingle ? "Cost" : "Median";
+        if (!st) {
+          updateRing(key, 0);
+          document.getElementById(`valCost${key}`).textContent = "--";
+          document.getElementById(`statCf${key}`).textContent = "--";
+          document.getElementById(`statGap${key}`).textContent = "--";
+          document.getElementById(`statLen${key}`).textContent = "--";
+          continue;
+        }
+        updateRing(key, st.cfPct);
+        document.getElementById(`valCost${key}`).textContent = fmtCost(st.medCost);
+        document.getElementById(`statCf${key}`).textContent = `${st.cfCount}/${st.n}`;
+        document.getElementById(`statGap${key}`).textContent = `${st.gapCount}/${st.n}`;
+        document.getElementById(`statLen${key}`).textContent = Number.isFinite(st.avgSafeLen) ? st.avgSafeLen.toFixed(1) : "—";
+      }
+
+      // Exact 7-Metric Table (Matches Slide 11)
+      const tbody = document.getElementById("summaryTableBody");
+      const hc = stats.HC, ga = stats.GA, pso = stats.PSO;
+      if (!hc || !ga || !pso) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-5 text-center text-muted">Computing...</td></tr>`;
+        return;
+      }
+
+      document.getElementById("tableHeading").textContent = isSingle
+        ? `Single-Run Results (Seed ${arenaRuns.PSO[0].seed})`
+        : (currentMode === "30"
+          ? "Fair Test Results on 30 Unseen Runs (Seeds 200–229)"
+          : "Fair Test Results on 100 Unseen Runs (Seeds 200–299)");
+      document.getElementById("runCountBadge").textContent = `${hc.n * 3} total runs • 6,000 NFE`;
+
+      const row = (label, vHC, vGA, vPSO, bold = false) => `
+        <tr class="table-row ${bold ? "font-bold" : ""}">
+          <td class="py-2.5 px-3.5 text-muted">${label}</td>
+          <td class="py-2.5 px-3.5 font-mono-num">${vHC}</td>
+          <td class="py-2.5 px-3.5 font-mono-num text-orange-400">${vGA}</td>
+          <td class="py-2.5 px-3.5 font-mono-num text-sky-400 bg-sky-500/10 font-extrabold">${vPSO}</td>
+        </tr>`;
+
+      tbody.innerHTML = [
+        row("No collision", `${hc.cfCount}/${hc.n} (${hc.cfPct.toFixed(1)}%)`, `${ga.cfCount}/${ga.n} (${ga.cfPct.toFixed(1)}%)`, `${pso.cfCount}/${pso.n} (${pso.cfPct.toFixed(1)}%)`, true),
+        row("Keeps 2-unit gap", `${hc.gapCount}/${hc.n} (${hc.gapPct.toFixed(1)}%)`, `${ga.gapCount}/${ga.n} (${ga.gapPct.toFixed(1)}%)`, `${pso.gapCount}/${pso.n} (${pso.gapPct.toFixed(1)}%)`, true),
+        row("Best (lowest) cost", fmtCost(hc.minCost), fmtCost(ga.minCost), fmtCost(pso.minCost), false),
+        row("Average ± spread", `${fmtCost(hc.meanCost)} ± ${fmtCost(hc.stdCost)}`, `${fmtCost(ga.meanCost)} ± ${fmtCost(ga.stdCost)}`, `${fmtCost(pso.meanCost)} ± ${fmtCost(pso.stdCost)}`, false),
+        row("Middle cost (median)", fmtCost(hc.medCost), fmtCost(ga.medCost), fmtCost(pso.medCost), true),
+        row("Avg. length (safe routes only)", Number.isFinite(hc.avgSafeLen) ? hc.avgSafeLen.toFixed(2) : "—", Number.isFinite(ga.avgSafeLen) ? ga.avgSafeLen.toFixed(2) : "—", Number.isFinite(pso.avgSafeLen) ? pso.avgSafeLen.toFixed(2) : "—", true),
+        row("Avg. time per run (browser)", `${hc.avgRuntimeMs.toFixed(1)} ms`, `${ga.avgRuntimeMs.toFixed(1)} ms`, `${pso.avgRuntimeMs.toFixed(1)} ms`, false)
+      ].join("");
+
+      renderSeedStrip();
+      updateSeedCalloutPills();
+    }
+
+    function drawAllMaps() {
+      if (layoutMode === "3") {
+        drawMethodArena("HC");
+        drawMethodArena("GA");
+        drawMethodArena("PSO");
+      } else {
+        drawOverlayArena();
+      }
+    }
+
+    function renderAll() {
+      updateCardsAndTable();
+      drawAllMaps();
+      drawConvergenceChart();
+      drawDistributionStrip();
+    }
+
+    function setStatus(text, busy = false) {
+      const el = document.getElementById("statusBadge");
+      if (!el) return;
+      el.className = busy
+        ? "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[11px] font-bold tabular"
+        : "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold tabular";
+      el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${busy ? "bg-amber-400 animate-pulse" : "bg-emerald-400"}"></span>${text}`;
+    }
+
+    /* =====================================================================
+       8. ASYNC BENCHMARK RUNNER, GENTLE REPLAY & CONTINUOUS UAV GLIDERS
+       ===================================================================== */
+    function stopReplay() {
+      isPlayingNfe = false;
+      if (replayAnimId) {
+        cancelAnimationFrame(replayAnimId);
+        replayAnimId = null;
+      }
+      document.getElementById("btnPlayPause").innerHTML = "&#9654; Play";
+    }
+
+    function startReplay(fromStart = false) {
+      if (!arenaRuns.PSO.length) return;
+      stopReplay();
+      if (fromStart || currentNfeIdx >= NUM_CHECKPOINTS - 1) currentNfeIdx = 0;
+
+      isPlayingNfe = true;
+      document.getElementById("btnPlayPause").innerHTML = "&#9208; Pause";
+      setStatus("Playing 60 → 6,000 NFE", true);
+
+      let lastTime = null;
+      let accum = currentNfeIdx;
+      const baseStepsPerSec = 10;
+
+      function step(now) {
+        if (!isPlayingNfe) return;
+        if (lastTime === null) lastTime = now;
+        const dt = Math.min(0.06, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+
+        const stageFactor = accum < 22 ? 0.55 : 1.25;
+        accum = Math.min(NUM_CHECKPOINTS - 1, accum + dt * baseStepsPerSec * stageFactor * playbackSpeed);
+        const nextIdx = Math.floor(accum);
+        if (nextIdx !== currentNfeIdx) {
+          currentNfeIdx = nextIdx;
+          renderAll();
+        }
+
+        if (accum < NUM_CHECKPOINTS - 1) {
+          replayAnimId = requestAnimationFrame(step);
+        } else {
+          currentNfeIdx = NUM_CHECKPOINTS - 1;
+          renderAll();
+          setStatus(`Complete • ${arenaRuns.PSO.length * 3} runs`, false);
+          stopReplay();
+        }
+      }
+      replayAnimId = requestAnimationFrame(step);
+    }
+
+    // Smooth continuous UAV glider animation across all 3 maps simultaneously
+    function startAmbientGliderLoop() {
+      let last = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+        last = now;
+        gliderPhase = (gliderPhase + dt * 0.22 * Math.max(0.5, playbackSpeed)) % 1.0;
+        if (arenaRuns.PSO.length) drawAllMaps();
+        ambientAnimId = requestAnimationFrame(tick);
+      }
+      ambientAnimId = requestAnimationFrame(tick);
+    }
+
+    function runBenchmark() {
+      stopReplay();
+      hoveredSeedIdx = null;
+      pinnedSeedIdx = null;
+      const myToken = ++batchToken;
+      arenaRuns = { HC: [], GA: [], PSO: [] };
+
+      let seeds = [];
+      if (currentMode === "1") {
+        const s = parseInt(document.getElementById("seedInput").value, 10) || 103;
+        seeds = [s];
+        document.getElementById("convSubtitle").textContent = `Single run (seed ${s}) • Drag chart to scrub all 3 maps`;
+      } else if (currentMode === "100") {
+        for (let s = 200; s <= 299; s++) seeds.push(s);
+        document.getElementById("convSubtitle").textContent = "100 unseen runs (200–299) • Drag chart to scrub all 3 maps";
+      } else {
+        for (let s = 200; s <= 229; s++) seeds.push(s);
+        document.getElementById("convSubtitle").textContent = "30 unseen runs (200–229) • Drag chart to scrub all 3 maps";
+      }
+
+      const chunkSize = seeds.length === 1 ? 1 : (seeds.length <= 30 ? 5 : 10);
+      let cursor = 0;
+      currentNfeIdx = 0;
+      setStatus(`Computing 0/${seeds.length}...`, true);
+
+      function processChunk() {
+        if (myToken !== batchToken) return;
+        const end = Math.min(seeds.length, cursor + chunkSize);
+        for (let i = cursor; i < end; i++) {
+          const s = seeds[i];
+          arenaRuns.HC.push(runHC(s));
+          arenaRuns.GA.push(runGA(s));
+          arenaRuns.PSO.push(runPSO(s));
+        }
+        cursor = end;
+        setStatus(`Computing ${cursor}/${seeds.length}...`, true);
+        renderAll();
+
+        if (cursor < seeds.length) {
+          requestAnimationFrame(processChunk);
+        } else {
+          startReplay(true);
+        }
+      }
+
+      requestAnimationFrame(processChunk);
+    }
+
+    /* =====================================================================
+       9. CONTROLS & DIRECT-CHART SCRUBBING
+       ===================================================================== */
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById("btnMode1").classList.toggle("active", mode === "1");
+      document.getElementById("btnMode30").classList.toggle("active", mode === "30");
+      document.getElementById("btnMode100").classList.toggle("active", mode === "100");
+      document.getElementById("singleSeedBox").classList.toggle("hidden", mode !== "1");
+      runBenchmark();
+    }
+
+    function setLayout(mode) {
+      layoutMode = mode;
+      document.getElementById("btnLayout3").classList.toggle("active", mode === "3");
+      document.getElementById("btnLayout1").classList.toggle("active", mode === "1");
+      document.getElementById("sideBySideSection").classList.toggle("hidden", mode !== "3");
+      document.getElementById("overlaySection").classList.toggle("hidden", mode !== "1");
+      resizeCanvases();
+    }
+
+    function toggleTheme() {
+      isBlueprint = !isBlueprint;
+      document.body.classList.toggle("theme-blueprint", isBlueprint);
+      document.getElementById("btnTheme").innerHTML = isBlueprint ? "&#127769; Radar Dark" : "&#9728; Blueprint";
+      renderAll();
+    }
+
+    // Direct mouse/touch scrub on convergence chart
+    let isScrubbing = false;
+    function scrubChart(clientX) {
+      const rect = canvases.CHART.getBoundingClientRect();
+      const plotW = rect.width - CONV_PAD.left - CONV_PAD.right;
+      const norm = clip((clientX - rect.left - CONV_PAD.left) / Math.max(1, plotW), 0, 1);
+      stopReplay();
+      currentNfeIdx = Math.round(norm * (NUM_CHECKPOINTS - 1));
+      renderAll();
+    }
+
+    canvases.CHART.addEventListener("mousedown", e => { isScrubbing = true; scrubChart(e.clientX); });
+    window.addEventListener("mousemove", e => { if (isScrubbing) scrubChart(e.clientX); });
+    window.addEventListener("mouseup", () => { isScrubbing = false; });
+
+    canvases.CHART.addEventListener("touchstart", e => {
+      if (e.touches.length) { isScrubbing = true; scrubChart(e.touches[0].clientX); }
+    }, { passive: true });
+    canvases.CHART.addEventListener("touchmove", e => {
+      if (isScrubbing && e.touches.length) scrubChart(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener("touchend", () => { isScrubbing = false; });
+
+    document.getElementById("btnMode1").addEventListener("click", () => setMode("1"));
+    document.getElementById("btnMode30").addEventListener("click", () => setMode("30"));
+    document.getElementById("btnMode100").addEventListener("click", () => setMode("100"));
+
+    document.getElementById("btnLayout3").addEventListener("click", () => setLayout("3"));
+    document.getElementById("btnLayout1").addEventListener("click", () => setLayout("1"));
+    document.getElementById("btnTheme").addEventListener("click", toggleTheme);
+
+    document.getElementById("btnRun").addEventListener("click", runBenchmark);
+    document.getElementById("btnReplay").addEventListener("click", () => startReplay(true));
+    document.getElementById("btnPlayPause").addEventListener("click", () => {
+      if (isPlayingNfe) stopReplay(); else startReplay(false);
+    });
+
+    document.getElementById("nfeScrubber").addEventListener("input", e => {
+      stopReplay();
+      currentNfeIdx = parseInt(e.target.value, 10) || 0;
+      renderAll();
+    });
+
+    document.getElementById("btnClearPin").addEventListener("click", () => {
+      pinnedSeedIdx = null;
+      renderAll();
+    });
+
+    document.querySelectorAll(".speed-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        playbackSpeed = parseFloat(btn.dataset.spd) || 1.0;
+        document.querySelectorAll(".speed-pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+
+    document.getElementById("btnSeed103").addEventListener("click", () => {
+      document.getElementById("seedInput").value = 103;
+      runBenchmark();
+    });
+    document.getElementById("btnSeed200").addEventListener("click", () => {
+      document.getElementById("seedInput").value = 200;
+      runBenchmark();
+    });
+    document.getElementById("seedInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") runBenchmark();
+    });
+
+    window.addEventListener("resize", resizeCanvases);
+
+    window.onload = function () {
+      resizeCanvases();
+      runBenchmark();
+      startAmbientGliderLoop();
+    };
+  </script>
+</body>
+</html>
