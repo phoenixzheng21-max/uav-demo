@@ -101,12 +101,41 @@
     .overlay-canvas-wrap {
       position: relative;
       width: 100%;
-      max-width: 600px;
+      max-width: 540px;
       margin: 0 auto;
       aspect-ratio: 1 / 1;
       border-radius: 14px;
       border: 1px solid var(--border);
       overflow: hidden;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 228px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    .strip-wrap {
+      position: relative;
+      width: 100%;
+      height: 228px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .pct-bar-track {
+      height: 4px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+      margin-top: 4px;
     }
 
     .chart-wrap {
@@ -201,7 +230,7 @@
 
   <!-- TOP AEROSPACE COMMAND HEADER -->
   <header class="app-header sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
       <!-- Brand -->
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-sky-500/20">
@@ -264,61 +293,74 @@
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+  <main class="max-w-[1440px] mx-auto px-3 sm:px-5 py-3.5 space-y-3.5">
 
-    <!-- COMPACT PLAYBACK & SEED CONTROL BAR -->
-    <section class="panel px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="btnRun" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md shadow-sky-600/25 active:translate-y-px transition">
-          &#9654; Run Live
-        </button>
-        <button id="btnPlayPause" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition">
-          &#9208; Pause
-        </button>
-        <button id="btnReplay" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition">
-          &#8635; Replay
-        </button>
+    <!-- COMPACT PLAYBACK, NFE SCRUBBER & INLINE ROUTE LEGEND BAR -->
+    <section class="panel px-3.5 py-2.5 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnRun" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md shadow-sky-600/25 active:translate-y-px transition">
+            &#9654; Run Live
+          </button>
+          <button id="btnPlayPause" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition">
+            &#9208; Pause
+          </button>
+          <button id="btnReplay" class="soft-box px-3 py-1.5 text-xs font-bold hover:border-sky-400 transition">
+            &#8635; Replay
+          </button>
 
-        <!-- Single Seed Controls (shown in 1-Run mode) -->
-        <div id="singleSeedBox" class="hidden soft-box flex items-center gap-1.5 px-2.5 py-1">
-          <label for="seedInput" class="text-[11px] font-bold text-muted">Seed</label>
-          <input id="seedInput" type="number" value="103" min="0" max="99999"
-            class="w-16 bg-transparent text-xs font-extrabold font-mono-num border border-sky-500/40 rounded-md px-1.5 py-0.5 focus:outline-none focus:border-sky-400" />
-          <button id="btnSeed103" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-sky-500/15 text-sky-400 hover:bg-sky-500/25">103</button>
-          <button id="btnSeed200" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-sky-500/15 text-sky-400 hover:bg-sky-500/25">200</button>
+          <!-- Single Seed Controls (shown in 1-Run mode) -->
+          <div id="singleSeedBox" class="hidden soft-box flex items-center gap-1.5 px-2.5 py-1">
+            <label for="seedInput" class="text-[11px] font-bold text-muted">Seed</label>
+            <input id="seedInput" type="number" value="103" min="0" max="99999"
+              class="w-16 bg-transparent text-xs font-extrabold font-mono-num border border-sky-500/40 rounded-md px-1.5 py-0.5 focus:outline-none focus:border-sky-400" />
+            <button id="btnSeed103" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-sky-500/15 text-sky-400 hover:bg-sky-500/25">103</button>
+            <button id="btnSeed200" class="px-1.5 py-0.5 text-[11px] font-bold rounded bg-sky-500/15 text-sky-400 hover:bg-sky-500/25">200</button>
+          </div>
+        </div>
+
+        <!-- Synchronized NFE Scrubber -->
+        <div class="flex items-center gap-2.5 flex-1 min-w-[220px] max-w-md">
+          <span class="text-[11px] font-bold text-muted whitespace-nowrap">NFE</span>
+          <input id="nfeScrubber" type="range" min="0" max="99" value="99" class="nfe-range w-full cursor-pointer" />
+          <span id="nfeBadge" class="soft-box px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap text-sky-400">
+            6,000 / 6,000
+          </span>
+        </div>
+
+        <!-- Playback Speed + Live Status -->
+        <div class="flex items-center gap-2">
+          <div class="seg-group inline-flex p-0.5 rounded-lg text-[11px]">
+            <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="0.25">0.25&times;</button>
+            <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="0.5">0.5&times;</button>
+            <button class="speed-pill active px-2 py-1 rounded-md font-bold" data-spd="1">1&times;</button>
+            <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="2">2&times;</button>
+          </div>
+
+          <span id="statusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold tabular">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            Ready
+          </span>
         </div>
       </div>
 
-      <!-- Synchronized NFE Scrubber -->
-      <div class="flex items-center gap-2.5 flex-1 min-w-[230px] max-w-md">
-        <span class="text-[11px] font-bold text-muted whitespace-nowrap">NFE</span>
-        <input id="nfeScrubber" type="range" min="0" max="99" value="99" class="nfe-range w-full cursor-pointer" />
-        <span id="nfeBadge" class="soft-box px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap text-sky-400">
-          6,000 / 6,000
-        </span>
-      </div>
-
-      <!-- Playback Speed + Live Status -->
-      <div class="flex items-center gap-2.5">
-        <div class="seg-group inline-flex p-0.5 rounded-lg text-[11px]">
-          <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="0.25">0.25&times;</button>
-          <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="0.5">0.5&times;</button>
-          <button class="speed-pill active px-2 py-1 rounded-md font-bold" data-spd="1">1&times;</button>
-          <button class="speed-pill px-2 py-1 rounded-md font-bold" data-spd="2">2&times;</button>
+      <!-- Compact Inline Route Legend right above the 3 maps -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t text-[11px] font-semibold" style="border-color: var(--border);">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span class="text-muted font-bold">Route Status:</span>
+          <span class="inline-flex items-center gap-1.5 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>2-unit gap OK</span>
+          <span class="inline-flex items-center gap-1.5 text-amber-400"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>No collision only</span>
+          <span class="inline-flex items-center gap-1.5 text-red-400"><span class="w-2.5 h-2.5 rounded-sm bg-red-400"></span>Collision</span>
         </div>
-
-        <span id="statusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold tabular">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          Ready
-        </span>
+        <span class="text-muted hidden md:inline">S(5,5) &rarr; 4 Waypoints &rarr; G(95,95) &bull; Dashed rings = R + 2 safety gap &bull; Animated glider = median route</span>
       </div>
     </section>
 
     <!-- SECTION 1A: SIMULTANEOUS 3-ALGORITHM RADAR AIRSPACE GRID (DEFAULT) -->
-    <section id="sideBySideSection" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <section id="sideBySideSection" class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
 
       <!-- PANEL 1: HILL CLIMBING -->
-      <article class="panel p-4 flex flex-col gap-3">
+      <article class="panel p-3.5 flex flex-col gap-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="relative w-11 h-11 shrink-0">
@@ -364,7 +406,7 @@
       </article>
 
       <!-- PANEL 2: GENETIC ALGORITHM -->
-      <article class="panel p-4 flex flex-col gap-3">
+      <article class="panel p-3.5 flex flex-col gap-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="relative w-11 h-11 shrink-0">
@@ -410,7 +452,7 @@
       </article>
 
       <!-- PANEL 3: LOCAL-BEST PSO -->
-      <article class="panel p-4 flex flex-col gap-3 ring-1 ring-sky-500/40">
+      <article class="panel p-3.5 flex flex-col gap-2.5 ring-1 ring-sky-500/40">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="relative w-11 h-11 shrink-0">
@@ -456,53 +498,47 @@
       </article>
     </section>
 
-    <!-- SECTION 1B: COMBINED 3-IN-1 OVERLAY AIRSPACE (TOGGLEABLE) -->
-    <section id="overlaySection" class="hidden panel p-4 sm:p-5 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 id="overlayTitle" class="text-sm sm:text-base font-extrabold">
-            Combined 3-Algorithm Airspace Overlay (Median / Active Routes)
-          </h2>
-          <p class="text-xs text-muted">
-            Direct spatial comparison of all three algorithms on the exact same 100&times;100 map with animated UAV gliders.
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-3.5 text-xs font-bold">
-          <span class="inline-flex items-center gap-1.5 text-sky-400"><span class="w-4 h-1 rounded-full bg-sky-400"></span>PSO (solid)</span>
-          <span class="inline-flex items-center gap-1.5 text-orange-400"><span class="w-4 h-0.5 border-t-2 border-dashed border-orange-400"></span>GA (dashed)</span>
-          <span class="inline-flex items-center gap-1.5 text-slate-400"><span class="w-4 h-0.5 border-t-2 border-dotted border-slate-400"></span>HC (dotted)</span>
-        </div>
-      </div>
+    <!-- SECTION 1B: COMBINED 3-IN-1 OVERLAY AIRSPACE + SIDE-BY-SIDE LIVE KPI CARDS -->
+    <section id="overlaySection" class="hidden panel p-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+        <div class="lg:col-span-7 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="overlayTitle" class="text-sm sm:text-base font-extrabold">
+                Combined 3-Algorithm Airspace Overlay
+              </h2>
+              <p class="text-[11px] text-muted">
+                All three median/active routes &amp; live UAV gliders racing on the same 100&times;100 map.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
+              <span class="inline-flex items-center gap-1.5 text-sky-400"><span class="w-3.5 h-1 rounded-full bg-sky-400"></span>PSO</span>
+              <span class="inline-flex items-center gap-1.5 text-orange-400"><span class="w-3.5 h-0.5 border-t-2 border-dashed border-orange-400"></span>GA</span>
+              <span class="inline-flex items-center gap-1.5 text-slate-400"><span class="w-3.5 h-0.5 border-t-2 border-dotted border-slate-400"></span>HC</span>
+            </div>
+          </div>
 
-      <div class="overlay-canvas-wrap" id="wrapOverlay">
-        <canvas id="canvasOverlay"></canvas>
-      </div>
-    </section>
-
-    <!-- SHARED AIRSPACE LEGEND + SYNCHRONIZED PER-SEED TRIAD STRIP -->
-    <section class="panel p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
-          <span class="font-extrabold">Synchronized Seed Inspector:</span>
-          <span class="inline-flex items-center gap-1.5 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span>2-unit gap OK</span>
-          <span class="inline-flex items-center gap-1.5 text-amber-400"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>No collision only</span>
-          <span class="inline-flex items-center gap-1.5 text-red-400"><span class="w-2.5 h-2.5 rounded-sm bg-red-400"></span>Collision</span>
-          <span class="text-[11px] text-muted hidden md:inline">&bull; Hover or click any seed below to isolate it on all 3 maps simultaneously (bars = HC | GA | PSO)</span>
+          <div class="overlay-canvas-wrap" id="wrapOverlay">
+            <canvas id="canvasOverlay"></canvas>
+          </div>
         </div>
-        <button id="btnClearPin" class="hidden px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-400 border border-sky-500/30 text-[11px] font-bold">
-          Clear Seed Pin
-        </button>
-      </div>
 
-      <div id="seedStrip" class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto py-0.5">
-        <!-- Populated live with synchronized 3-bar seed triads -->
+        <div class="lg:col-span-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs uppercase tracking-wider font-extrabold text-muted">Live Head-to-Head Snapshot</h3>
+            <span class="text-[11px] text-muted font-mono-num">6,000 NFE</span>
+          </div>
+          <div id="overlayStatsList" class="space-y-2.5">
+            <!-- Populated live to keep all 3 algorithm KPIs visible in Overlay mode -->
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- SECTION 2: VISUAL ANALYTICS (SCRUBBABLE CONVERGENCE + MEDIAN VS AVERAGE PROOF) -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
       <!-- Left: Convergence Curve -->
-      <div class="lg:col-span-6 panel p-4 space-y-2.5">
+      <div class="lg:col-span-6 panel p-3.5 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-extrabold">Convergence Over 6,000 Checks (Log Scale)</h3>
@@ -520,7 +556,7 @@
       </div>
 
       <!-- Right: Median vs Average Strip Plot -->
-      <div class="lg:col-span-6 panel p-4 space-y-2.5">
+      <div class="lg:col-span-6 panel p-3.5 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm font-extrabold">Why Median Is Fairer Than Average</h3>
@@ -537,14 +573,14 @@
       </div>
     </section>
 
-    <!-- SECTION 3: EXACT 7-METRIC SUMMARY TABLE (MATCHES SLIDE 11) -->
-    <section class="panel p-4 sm:p-5 space-y-3">
+    <!-- SECTION 3: EXACT 7-METRIC SUMMARY TABLE -->
+    <section class="panel p-3.5 sm:p-4 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 id="tableHeading" class="text-sm sm:text-base font-extrabold">
             Fair Test Results on 30 Unseen Runs (Seeds 200&ndash;229)
           </h3>
-          <p class="text-xs text-muted">
+          <p class="text-[11px] text-muted">
             Same 100&times;100 map, 4 waypoints (8 numbers), quadratic penalty (&lambda;=10,000), and 6,000 checks per run.
           </p>
         </div>
@@ -557,10 +593,10 @@
         <table class="w-full text-left border-collapse text-xs sm:text-[13px] tabular">
           <thead>
             <tr class="table-head">
-              <th class="py-2.5 px-3.5 font-bold">Metric</th>
-              <th class="py-2.5 px-3.5 font-bold">Hill Climbing</th>
-              <th class="py-2.5 px-3.5 font-bold text-orange-400">Genetic Algorithm</th>
-              <th class="py-2.5 px-3.5 font-bold text-sky-400 bg-sky-500/10">Local-best PSO</th>
+              <th class="py-2 px-3 font-bold w-[28%]">Metric</th>
+              <th class="py-2 px-3 font-bold w-[24%]">Hill Climbing</th>
+              <th class="py-2 px-3 font-bold text-orange-400 w-[24%]">Genetic Algorithm</th>
+              <th class="py-2 px-3 font-bold text-sky-400 bg-sky-500/10 w-[24%]">Local-best PSO</th>
             </tr>
           </thead>
           <tbody id="summaryTableBody">
@@ -572,6 +608,28 @@
       <p class="text-[11px] text-muted">
         <strong>Note:</strong> Failed runs add huge penalties that distort the average, so the median is fairer. Browser JS uses a deterministic PRNG; exact Colab NumPy numbers are reported on the presentation slides.
       </p>
+    </section>
+
+    <!-- SECTION 4 (BOTTOM): SYNCHRONIZED PER-SEED INSPECTOR (FULL WALL + LIVE 3-METHOD READOUT) -->
+    <section class="panel p-3.5 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span class="font-extrabold text-sm">Synchronized Seed Inspector</span>
+          <span class="text-[11px] text-muted">Hover or click any seed to isolate it across all 3 maps above (bars: HC | GA | PSO)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="seedLiveReadout" class="soft-box px-2.5 py-1 text-[11px] font-mono-num text-muted">
+            Hover or click a seed chip to inspect exact HC / GA / PSO cost
+          </div>
+          <button id="btnClearPin" class="hidden px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-400 border border-sky-500/30 text-[11px] font-bold">
+            Clear Pin
+          </button>
+        </div>
+      </div>
+
+      <div id="seedStrip" class="flex flex-wrap gap-1.5 pt-0.5">
+        <!-- Populated live with synchronized 3-bar seed triads (full visibility, no cramped clipping) -->
+      </div>
     </section>
 
   </main>
@@ -1764,6 +1822,7 @@
     function updateSeedCalloutPills() {
       const activeIdx = hoveredSeedIdx !== null ? hoveredSeedIdx : pinnedSeedIdx;
       const cpIdx = clip(currentNfeIdx, 0, NUM_CHECKPOINTS - 1);
+      const readout = document.getElementById("seedLiveReadout");
 
       for (const key of ["HC", "GA", "PSO"]) {
         const pill = document.getElementById(`pill${key}`);
@@ -1776,6 +1835,21 @@
           const tag = cp.statusCode === 2 ? "2u OK" : (cp.statusCode === 1 ? "No Coll" : "Crash");
           pill.textContent = `Seed ${run.seed} • ${tag} • ${fmtCost(cp.cost)}`;
           pill.classList.remove("hidden");
+        }
+      }
+
+      if (readout) {
+        if (activeIdx === null || !arenaRuns.PSO[activeIdx]) {
+          readout.innerHTML = `<span class="text-muted">Hover or click a seed chip to inspect exact HC / GA / PSO cost</span>`;
+        } else {
+          const seed = arenaRuns.PSO[activeIdx].seed;
+          const badge = (key, label) => {
+            const cp = arenaRuns[key][activeIdx].checkpoints[cpIdx];
+            const col = cp.statusCode === 2 ? "text-emerald-400" : (cp.statusCode === 1 ? "text-amber-400" : "text-red-400");
+            const tag = cp.statusCode === 2 ? "2u OK" : (cp.statusCode === 1 ? "No Coll" : "Crash");
+            return `<span class="${col} font-bold">${label}: ${fmtCost(cp.cost)} (${tag})</span>`;
+          };
+          readout.innerHTML = `<strong class="text-sky-400">Seed ${seed}</strong> &bull; ${badge("HC", "HC")} &bull; ${badge("GA", "GA")} &bull; ${badge("PSO", "PSO")}`;
         }
       }
     }
@@ -1880,17 +1954,65 @@
           : "Fair Test Results on 100 Unseen Runs (Seeds 200–299)");
       document.getElementById("runCountBadge").textContent = `${hc.n * 3} total runs • 6,000 NFE`;
 
+      // Populate live side-by-side KPI cards for Overlay 3-in-1 layout mode
+      const overlayList = document.getElementById("overlayStatsList");
+      if (overlayList) {
+        const cardMeta = [
+          { key: "PSO", name: "Local-best PSO", tag: "Swarm • 4 ring nb", col: "text-sky-400", bar: "bg-sky-400", border: "border-sky-500/40" },
+          { key: "GA",  name: "Genetic Algorithm", tag: "Evolution • α-blend", col: "text-orange-400", bar: "bg-orange-400", border: "" },
+          { key: "HC",  name: "Hill Climbing", tag: "Local • 1 route", col: "text-slate-300", bar: "bg-slate-400", border: "" }
+        ];
+        overlayList.innerHTML = cardMeta.map(m => {
+          const st = stats[m.key];
+          return `
+            <div class="soft-box p-3 space-y-2 ${m.border}">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold ${m.col}">${m.name}</div>
+                  <div class="text-[10.5px] text-muted">${m.tag}</div>
+                </div>
+                <div class="text-right font-mono-num">
+                  <div class="text-[10px] uppercase text-muted">${isSingle ? "Cost" : "Median"}</div>
+                  <div class="text-sm font-extrabold ${m.col}">${fmtCost(st.medCost)}</div>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-[11px] font-mono-num">
+                <div><span class="block text-[9.5px] text-muted font-sans">No Coll.</span><strong>${st.cfCount}/${st.n} (${Math.round(st.cfPct)}%)</strong></div>
+                <div><span class="block text-[9.5px] text-muted font-sans">2u Gap</span><strong class="text-emerald-400">${st.gapCount}/${st.n} (${Math.round(st.gapPct)}%)</strong></div>
+                <div><span class="block text-[9.5px] text-muted font-sans">Safe Len</span><strong>${Number.isFinite(st.avgSafeLen) ? st.avgSafeLen.toFixed(1) : "—"}</strong></div>
+              </div>
+              <div class="pct-bar-track"><div class="h-full ${m.bar}" style="width:${st.cfPct.toFixed(1)}%"></div></div>
+            </div>`;
+        }).join("");
+      }
+
+      const barCell = (text, pct, colorClass) => `
+        <div>${text}</div>
+        <div class="pct-bar-track"><div class="h-full ${colorClass}" style="width:${clip(pct, 0, 100).toFixed(1)}%"></div></div>`;
+
       const row = (label, vHC, vGA, vPSO, bold = false) => `
         <tr class="table-row ${bold ? "font-bold" : ""}">
-          <td class="py-2.5 px-3.5 text-muted">${label}</td>
-          <td class="py-2.5 px-3.5 font-mono-num">${vHC}</td>
-          <td class="py-2.5 px-3.5 font-mono-num text-orange-400">${vGA}</td>
-          <td class="py-2.5 px-3.5 font-mono-num text-sky-400 bg-sky-500/10 font-extrabold">${vPSO}</td>
+          <td class="py-2 px-3 text-muted">${label}</td>
+          <td class="py-2 px-3 font-mono-num">${vHC}</td>
+          <td class="py-2 px-3 font-mono-num text-orange-400">${vGA}</td>
+          <td class="py-2 px-3 font-mono-num text-sky-400 bg-sky-500/10 font-extrabold">${vPSO}</td>
         </tr>`;
 
       tbody.innerHTML = [
-        row("No collision", `${hc.cfCount}/${hc.n} (${hc.cfPct.toFixed(1)}%)`, `${ga.cfCount}/${ga.n} (${ga.cfPct.toFixed(1)}%)`, `${pso.cfCount}/${pso.n} (${pso.cfPct.toFixed(1)}%)`, true),
-        row("Keeps 2-unit gap", `${hc.gapCount}/${hc.n} (${hc.gapPct.toFixed(1)}%)`, `${ga.gapCount}/${ga.n} (${ga.gapPct.toFixed(1)}%)`, `${pso.gapCount}/${pso.n} (${pso.gapPct.toFixed(1)}%)`, true),
+        row(
+          "No collision",
+          barCell(`${hc.cfCount}/${hc.n} (${hc.cfPct.toFixed(1)}%)`, hc.cfPct, "bg-slate-400"),
+          barCell(`${ga.cfCount}/${ga.n} (${ga.cfPct.toFixed(1)}%)`, ga.cfPct, "bg-orange-400"),
+          barCell(`${pso.cfCount}/${pso.n} (${pso.cfPct.toFixed(1)}%)`, pso.cfPct, "bg-sky-400"),
+          true
+        ),
+        row(
+          "Keeps 2-unit gap",
+          barCell(`${hc.gapCount}/${hc.n} (${hc.gapPct.toFixed(1)}%)`, hc.gapPct, "bg-emerald-400/70"),
+          barCell(`${ga.gapCount}/${ga.n} (${ga.gapPct.toFixed(1)}%)`, ga.gapPct, "bg-emerald-400/80"),
+          barCell(`${pso.gapCount}/${pso.n} (${pso.gapPct.toFixed(1)}%)`, pso.gapPct, "bg-emerald-400"),
+          true
+        ),
         row("Best (lowest) cost", fmtCost(hc.minCost), fmtCost(ga.minCost), fmtCost(pso.minCost), false),
         row("Average ± spread", `${fmtCost(hc.meanCost)} ± ${fmtCost(hc.stdCost)}`, `${fmtCost(ga.meanCost)} ± ${fmtCost(ga.stdCost)}`, `${fmtCost(pso.meanCost)} ± ${fmtCost(pso.stdCost)}`, false),
         row("Middle cost (median)", fmtCost(hc.medCost), fmtCost(ga.medCost), fmtCost(pso.medCost), true),
